@@ -82,10 +82,12 @@ class TrustedSource(models.Model):
     the mailbox removes the entry.
     """
 
-    domain = models.ForeignKey(
+    # One-to-one: each domain or mailbox can be listed once, on every database
+    # (NULLs never clash; MariaDB has no conditional unique constraints).
+    domain = models.OneToOneField(
         "admin.Domain", null=True, blank=True, related_name="+", on_delete=models.CASCADE
     )
-    mailbox = models.ForeignKey(
+    mailbox = models.OneToOneField(
         "admin.Mailbox", null=True, blank=True, related_name="+", on_delete=models.CASCADE
     )
     created = models.DateTimeField(auto_now_add=True)
@@ -99,14 +101,6 @@ class TrustedSource(models.Model):
                     | models.Q(domain__isnull=True, mailbox__isnull=False)
                 ),
                 name="bayes_source_domain_xor_mailbox",
-            ),
-            models.UniqueConstraint(
-                fields=["domain"], condition=models.Q(domain__isnull=False),
-                name="bayes_source_unique_domain",
-            ),
-            models.UniqueConstraint(
-                fields=["mailbox"], condition=models.Q(mailbox__isnull=False),
-                name="bayes_source_unique_mailbox",
             ),
         ]
 

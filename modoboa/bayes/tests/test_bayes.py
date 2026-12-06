@@ -246,6 +246,17 @@ class SourcesTestCase(ModoAPITestCase):
             with self.assertRaises(IntegrityError), transaction.atomic():
                 models.TrustedSource.objects.create(**kwargs)
 
+    def test_database_refuses_duplicates(self):
+        from django.db import IntegrityError, transaction
+
+        models.TrustedSource.objects.create(domain=self.domain)
+        models.TrustedSource.objects.create(mailbox=self.mailbox)
+        for kwargs in ({"domain": self.domain}, {"mailbox": self.mailbox}):
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                models.TrustedSource.objects.create(**kwargs)
+        other = admin_models.Domain.objects.exclude(pk=self.domain.pk).first()
+        models.TrustedSource.objects.create(domain=other)   # several entries are fine
+
     def test_command_prints_json(self):
         self.add("domain", "test.com")
         out = io.StringIO()

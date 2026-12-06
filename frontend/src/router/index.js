@@ -334,6 +334,24 @@ const routes = [
         },
       },
       {
+        path: 'monitoring/backups',
+        name: 'Backups',
+        component: () => import('@/views/admin/monitoring/BackupsView.vue'),
+        meta: {
+          requiresAuth: true,
+          allowedRoles: [constants.SUPER_ADMIN],
+        },
+      },
+      {
+        path: 'monitoring/bayes',
+        name: 'BayesTraining',
+        component: () => import('@/views/admin/monitoring/BayesView.vue'),
+        meta: {
+          requiresAuth: true,
+          allowedRoles: [constants.SUPER_ADMIN],
+        },
+      },
+      {
         path: 'monitoring/messages',
         name: 'MessageLog',
         component: () => import('@/views/admin/monitoring/MessagesView.vue'),

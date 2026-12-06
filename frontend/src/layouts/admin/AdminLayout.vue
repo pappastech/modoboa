@@ -122,6 +122,16 @@ const adminMenuItems = computed(() => {
           ],
         },
         {
+          text: $gettext('Backups'),
+          to: { name: 'Backups' },
+          roles: [constants.SUPER_ADMIN],
+        },
+        {
+          text: $gettext('Bayes training'),
+          to: { name: 'BayesTraining' },
+          roles: [constants.SUPER_ADMIN],
+        },
+        {
           text: $gettext('Messages'),
           to: { name: 'MessageLog' },
           roles: [

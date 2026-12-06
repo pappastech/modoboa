@@ -108,6 +108,8 @@ MODOBOA_APPS = (
     'modoboa.dnstools',
     'modoboa.policyd',
     'modoboa.maillog',
+    'modoboa.backups',
+    'modoboa.bayes',
     'modoboa.pdfcredentials',
     'modoboa.dmarc',
     'modoboa.imap_migration',

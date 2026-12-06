@@ -43,6 +43,7 @@
           <v-select
             v-model="form.kind"
             :items="kindItems"
+            @update:model-value="resetName"
             :label="$gettext('Type')"
             variant="outlined"
             density="compact"
@@ -50,15 +51,33 @@
             style="max-width: 160px"
             class="mr-2"
           />
-          <v-text-field
+          <v-autocomplete
+            v-if="form.kind === 'domain'"
             v-model="form.name"
-            :label="
-              form.kind === 'domain'
-                ? $gettext('Domain name')
-                : $gettext('Email address')
-            "
+            :items="availableDomains"
+            :label="$gettext('Domain')"
+            :no-data-text="$gettext('No matching domain')"
             variant="outlined"
             density="compact"
+            clearable
+            :error-messages="errors"
+            style="max-width: 360px"
+            class="mr-2"
+            @update:model-value="errors = []"
+          />
+          <v-combobox
+            v-else
+            v-model="form.name"
+            v-model:search="search"
+            :items="mailboxItems"
+            :loading="searching"
+            :label="$gettext('Email address')"
+            :no-data-text="$gettext('Type to search mailboxes')"
+            variant="outlined"
+            density="compact"
+            clearable
+            hide-no-data
+            no-filter
             :error-messages="errors"
             style="max-width: 360px"
             class="mr-2"
@@ -79,13 +98,15 @@
 </template>
 
 <script setup lang="js">
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useGettext } from 'vue3-gettext'
-import { useBusStore } from '@/stores'
+import { useBusStore, useDomainsStore } from '@/stores'
+import accountsApi from '@/api/accounts'
 import bayesApi from '@/api/bayes'
 
 const { $gettext } = useGettext()
 const { displayNotification } = useBusStore()
+const domainsStore = useDomainsStore()
 
 const loading = ref(true)
 const working = ref(false)
@@ -96,6 +117,52 @@ const kindItems = [
   { value: 'domain', title: $gettext('Domain') },
   { value: 'mailbox', title: $gettext('Mailbox') },
 ]
+
+// Domains that are not trusted yet; the dropdown filters them as you type.
+const availableDomains = computed(() => {
+  const trusted = new Set(
+    sources.value.filter((s) => s.kind === 'domain').map((s) => s.name)
+  )
+  return (domainsStore.domains || [])
+    .map((domain) => domain.name)
+    .filter((name) => !trusted.has(name))
+    .sort()
+})
+
+// Mailboxes are searched on the server as you type.
+const search = ref('')
+const searching = ref(false)
+const mailboxItems = ref([])
+let searchTimer = null
+watch(search, (text) => {
+  clearTimeout(searchTimer)
+  if (!text || text.length < 2 || form.kind !== 'mailbox') {
+    mailboxItems.value = []
+    return
+  }
+  searchTimer = setTimeout(() => {
+    searching.value = true
+    accountsApi
+      .getAll({ search: text, page_size: 20 })
+      .then((response) => {
+        const trusted = new Set(
+          sources.value.filter((s) => s.kind === 'mailbox').map((s) => s.name)
+        )
+        mailboxItems.value = response.data.results
+          .map((account) => account.username)
+          .filter((name) => name.includes('@') && !trusted.has(name))
+      })
+      .finally(() => {
+        searching.value = false
+      })
+  }, 250)
+})
+
+function resetName() {
+  form.name = ''
+  errors.value = []
+  mailboxItems.value = []
+}
 
 function load() {
   return bayesApi
@@ -134,5 +201,6 @@ function removeSource(source) {
   })
 }
 
+domainsStore.getDomains()
 load()
 </script>

@@ -105,3 +105,15 @@ def overall_summary(now=None):
     else:
         state = "ok"
     return {"state": state, "last_run": last, "last_live_run": last_live}
+
+
+def trusted_sources():
+    """What the training batch may learn from, as set in the web interface.
+
+    Returns {"domains": [...], "mailboxes": [...]}: every mailbox of the
+    listed domains, plus the listed mailboxes on their own.
+    """
+    sources = models.TrustedSource.objects.select_related("domain", "mailbox__domain")
+    domains = sorted({s.domain.name for s in sources if s.domain_id})
+    mailboxes = sorted({s.mailbox.full_address for s in sources if s.mailbox_id})
+    return {"domains": domains, "mailboxes": mailboxes}

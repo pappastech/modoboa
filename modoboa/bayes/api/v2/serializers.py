@@ -2,6 +2,8 @@
 
 from rest_framework import serializers
 
+from modoboa.admin import models as admin_models
+
 from ... import models
 
 
@@ -48,3 +50,42 @@ class BayesSummarySerializer(serializers.Serializer):
     )
     last_run = BayesRunSerializer(allow_null=True)
     last_live_run = BayesRunSerializer(allow_null=True)
+
+
+class TrustedSourceSerializer(serializers.ModelSerializer):
+    """A trusted domain or mailbox. Written as {"kind": ..., "name": ...}."""
+
+    kind = serializers.ChoiceField(choices=["domain", "mailbox"])
+    name = serializers.CharField(max_length=320)
+
+    class Meta:
+        model = models.TrustedSource
+        fields = ("id", "kind", "name", "created")
+        read_only_fields = ("id", "created")
+
+    def to_representation(self, instance):
+        return {
+            "id": instance.pk,
+            "kind": instance.kind,
+            "name": instance.name,
+            "created": serializers.DateTimeField().to_representation(instance.created),
+        }
+
+    def validate(self, attrs):
+        kind, name = attrs["kind"], attrs["name"].strip().lower()
+        if kind == "domain":
+            domain = admin_models.Domain.objects.filter(name=name).first()
+            if domain is None:
+                raise serializers.ValidationError({"name": "Unknown domain."})
+            if models.TrustedSource.objects.filter(domain=domain).exists():
+                raise serializers.ValidationError({"name": "Already trusted."})
+            return {"domain": domain}
+        local, _, host = name.partition("@")
+        mailbox = admin_models.Mailbox.objects.filter(
+            address=local, domain__name=host
+        ).first() if host else None
+        if mailbox is None:
+            raise serializers.ValidationError({"name": "Unknown mailbox."})
+        if models.TrustedSource.objects.filter(mailbox=mailbox).exists():
+            raise serializers.ValidationError({"name": "Already trusted."})
+        return {"mailbox": mailbox}

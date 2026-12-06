@@ -3,7 +3,7 @@
 from django.db.models import Prefetch
 
 from drf_spectacular.utils import extend_schema
-from rest_framework import filters, permissions, response, viewsets
+from rest_framework import filters, mixins, permissions, response, viewsets
 from rest_framework.decorators import action
 
 from modoboa.lib import pagination
@@ -52,3 +52,20 @@ class BayesRunViewSet(GetThrottleViewsetMixin, viewsets.ReadOnlyModelViewSet):
     def summary(self, request, **kwargs):
         """State of the batch, with the last run and the last learning run."""
         return response.Response(serializers.BayesSummarySerializer(lib.overall_summary()).data)
+
+
+class TrustedSourceViewSet(
+    GetThrottleViewsetMixin,
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Domains and mailboxes whose mail may train the Bayes database."""
+
+    permission_classes = (IsSuperUser,)
+    serializer_class = serializers.TrustedSourceSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        return models.TrustedSource.objects.select_related("domain", "mailbox__domain")

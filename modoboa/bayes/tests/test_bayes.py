@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from modoboa.admin import factories as admin_factories
+from modoboa.admin import models as admin_models
 from modoboa.core import models as core_models
 from modoboa.lib.tests import ModoAPITestCase, ModoTestCase
 
@@ -182,3 +183,79 @@ class ApiTestCase(ModoAPITestCase):
 
     def test_read_only(self):
         self.assertEqual(self.client.post(reverse("v2:bayes-run-list"), {"mode": "dry"}).status_code, 405)
+
+
+class SourcesTestCase(ModoAPITestCase):
+    @classmethod
+    def setUpTestData(cls):  # NOQA:N802
+        super().setUpTestData()
+        admin_factories.populate_database()
+
+    def setUp(self):
+        super().setUp()
+        self.url = reverse("v2:bayes-source-list")
+        self.domain = admin_models.Domain.objects.get(name="test.com")
+        self.mailbox = admin_models.Mailbox.objects.filter(domain__name="test2.com").first()
+
+    def add(self, kind, name):
+        return self.client.post(self.url, {"kind": kind, "name": name}, format="json")
+
+    def test_nothing_trusted_by_default(self):
+        self.assertEqual(lib.trusted_sources(), {"domains": [], "mailboxes": []})
+        self.assertEqual(self.client.get(self.url).json(), [])
+
+    def test_add_list_and_remove(self):
+        resp = self.add("domain", "test.com")
+        self.assertEqual(resp.status_code, 201, resp.content)
+        self.assertEqual(resp.json()["kind"], "domain")
+        self.assertEqual(resp.json()["name"], "test.com")
+        resp = self.add("mailbox", self.mailbox.full_address)
+        self.assertEqual(resp.status_code, 201, resp.content)
+        listing = self.client.get(self.url).json()
+        self.assertEqual({(i["kind"], i["name"]) for i in listing},
+                         {("domain", "test.com"), ("mailbox", self.mailbox.full_address)})
+        self.assertEqual(lib.trusted_sources(), {
+            "domains": ["test.com"], "mailboxes": [self.mailbox.full_address]})
+        resp = self.client.delete(reverse("v2:bayes-source-detail", args=[listing[0]["id"]]))
+        self.assertEqual(resp.status_code, 204)
+        self.assertEqual(models.TrustedSource.objects.count(), 1)
+
+    def test_names_are_normalised_and_checked(self):
+        self.assertEqual(self.add("domain", "  TEST.com ").status_code, 201)
+        self.assertEqual(self.add("domain", "test.com").status_code, 400)  # duplicate
+        self.assertEqual(self.add("domain", "nowhere.example").status_code, 400)
+        self.assertEqual(self.add("mailbox", "nobody@test.com").status_code, 400)
+        self.assertEqual(self.add("mailbox", "no-at-sign").status_code, 400)
+        self.assertEqual(self.add("alias", "test.com").status_code, 400)
+        self.assertEqual(models.TrustedSource.objects.count(), 1)
+
+    def test_deleting_the_domain_removes_the_entry(self):
+        self.add("domain", "test.com")
+        self.add("mailbox", self.mailbox.full_address)
+        # (Domain.delete() and Mailbox.delete() are Modoboa's own; the cascade is the ORM's)
+        admin_models.Domain.objects.filter(pk=self.domain.pk).delete()
+        self.assertEqual(lib.trusted_sources()["domains"], [])
+        self.assertEqual(models.TrustedSource.objects.count(), 1)
+        admin_models.Mailbox.objects.filter(pk=self.mailbox.pk).delete()
+        self.assertEqual(models.TrustedSource.objects.count(), 0)
+
+    def test_database_refuses_an_entry_with_both_or_neither(self):
+        from django.db import IntegrityError, transaction
+
+        for kwargs in ({}, {"domain": self.domain, "mailbox": self.mailbox}):
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                models.TrustedSource.objects.create(**kwargs)
+
+    def test_command_prints_json(self):
+        self.add("domain", "test.com")
+        out = io.StringIO()
+        call_command("bayes_sources", stdout=out)
+        self.assertEqual(json.loads(out.getvalue()), {"domains": ["test.com"], "mailboxes": []})
+
+    def test_only_superusers(self):
+        user = core_models.User.objects.get(username="admin@test.com")
+        self.authenticate_user(user)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.add("domain", "test.com").status_code, 403)
+        self.client.credentials()
+        self.assertIn(self.client.get(self.url).status_code, (401, 403))

@@ -73,3 +73,50 @@ class BayesUserStat(models.Model):
 
     def __str__(self):
         return self.user
+
+
+class TrustedSource(models.Model):
+    """A domain (all its mailboxes) or one mailbox whose mail may train the Bayes database.
+
+    Exactly one of ``domain`` and ``mailbox`` is set. Deleting the domain or
+    the mailbox removes the entry.
+    """
+
+    domain = models.ForeignKey(
+        "admin.Domain", null=True, blank=True, related_name="+", on_delete=models.CASCADE
+    )
+    mailbox = models.ForeignKey(
+        "admin.Mailbox", null=True, blank=True, related_name="+", on_delete=models.CASCADE
+    )
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["domain__name", "mailbox__domain__name", "mailbox__address"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(domain__isnull=False, mailbox__isnull=True)
+                    | models.Q(domain__isnull=True, mailbox__isnull=False)
+                ),
+                name="bayes_source_domain_xor_mailbox",
+            ),
+            models.UniqueConstraint(
+                fields=["domain"], condition=models.Q(domain__isnull=False),
+                name="bayes_source_unique_domain",
+            ),
+            models.UniqueConstraint(
+                fields=["mailbox"], condition=models.Q(mailbox__isnull=False),
+                name="bayes_source_unique_mailbox",
+            ),
+        ]
+
+    @property
+    def kind(self):
+        return "domain" if self.domain_id else "mailbox"
+
+    @property
+    def name(self):
+        return self.domain.name if self.domain_id else self.mailbox.full_address
+
+    def __str__(self):
+        return f"{self.kind} {self.name}"

@@ -38,7 +38,10 @@ jobs:
       - name: Build wheel
         run: |
           python -m pip install build
-          SETUPTOOLS_SCM_PRETEND_VERSION="$VERSION" python -m build --wheel
+          # Modoboa's version code takes the tag name as the version in a tag build;
+          # ours has a "ptmail-" prefix, so hide it and give the version explicitly.
+          env -u GITHUB_REF_NAME -u GITHUB_REF_TYPE \
+            SETUPTOOLS_SCM_PRETEND_VERSION="$VERSION" python -m build --wheel
           cd dist
           test -f "modoboa-$VERSION-py3-none-any.whl"
           sha256sum "modoboa-$VERSION-py3-none-any.whl" > "modoboa-$VERSION-py3-none-any.whl.sha256"

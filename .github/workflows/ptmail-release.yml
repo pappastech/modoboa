@@ -1,0 +1,54 @@
+# Builds the installable package (wheel) of this fork and attaches it to a GitHub release.
+# Run it by pushing a tag named ptmail-<version>, e.g. ptmail-2.13.1.post4.
+# The version must be the upstream release this build is based on, optionally followed by .postN.
+name: Release wheel
+
+on:
+  push:
+    tags: [ 'ptmail-*' ]
+
+permissions:
+  contents: write
+
+jobs:
+  wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Version from the tag
+        run: |
+          version="${GITHUB_REF_NAME#ptmail-}"
+          if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(\.post[0-9]+)?$'; then
+            echo "tag must look like ptmail-2.13.1 or ptmail-2.13.1.post4"; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Build frontend
+        shell: bash -l {0}
+        run: |
+          cd frontend
+          nvm install 22
+          yarn install --frozen-lockfile
+          yarn build
+      - name: Build wheel
+        run: |
+          python -m pip install build
+          SETUPTOOLS_SCM_PRETEND_VERSION="$VERSION" python -m build --wheel
+          cd dist
+          test -f "modoboa-$VERSION-py3-none-any.whl"
+          sha256sum "modoboa-$VERSION-py3-none-any.whl" > "modoboa-$VERSION-py3-none-any.whl.sha256"
+          cat "modoboa-$VERSION-py3-none-any.whl.sha256"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/modoboa-$VERSION-py3-none-any.whl" \
+            "dist/modoboa-$VERSION-py3-none-any.whl.sha256" \
+            --title "Modoboa $VERSION (ptmail build)" \
+            --notes "Modoboa $VERSION with the Backups and Bayes training pages. Installed by the modoboa-installer fork."

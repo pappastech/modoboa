@@ -111,7 +111,14 @@
           v-if="item.quota !== '0'"
           :color="item.allocated_quota_in_percent < 80 ? 'primary' : 'warning'"
           :model-value="item.allocated_quota_in_percent"
-        />
+          height="20"
+          rounded
+        >
+          <span class="quota-label px-2">
+            {{ $filesize(item.allocated_quota * 1048576, mailboxSizeFormat) }} /
+            {{ $filesize(item.quota * 1048576, mailboxSizeFormat) }}
+          </span>
+        </v-progress-linear>
         <span v-else>
           {{ $gettext('Unlimited') }}
         </span>
@@ -162,6 +169,7 @@
     </v-data-table-server>
     <ConfirmDialog ref="confirm">
       <v-checkbox
+        v-if="'handle_mailboxes' in globalStore.capabilities"
         v-model="keepDomainFolder"
         :label="$gettext('Do not delete domain folder')"
         hide-details
@@ -185,7 +193,7 @@
 </template>
 
 <script setup lang="js">
-import { useBusStore } from '@/stores'
+import { useBusStore, useGlobalStore } from '@/stores'
 import ListToolbar from '@/components/tools/ListToolbar.vue'
 import { useGettext } from 'vue3-gettext'
 import { useRouter } from 'vue-router'
@@ -205,6 +213,7 @@ const router = useRouter()
 
 const { canSetRole, canDeleteDomain } = usePermissions()
 const busStore = useBusStore()
+const globalStore = useGlobalStore()
 
 const domainHeaders = [
   { title: $gettext('Name'), key: 'name' },
@@ -222,6 +231,9 @@ const domainHeaders = [
     sortable: false,
   },
 ]
+// Domain quotas are set in MB meaning 1048576 bytes
+const mailboxSizeFormat = { base: 2, standard: 'jedec' }
+
 const itemsPerPageOptions = [
   { value: 10, title: '10' },
   { value: 25, title: '25' },

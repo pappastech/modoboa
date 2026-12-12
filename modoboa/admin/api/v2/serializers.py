@@ -525,12 +525,15 @@ class AccountSerializer(v1_serializers.AccountSerializer):
         self.fields["resources"] = serializers.SerializerMethodField()
 
     def to_representation(self, instance):
+        # Prime the mailbox quota with the quota_bytes annotation set by
+        # AccountViewSet.get_queryset() so quota_usage and quota_used do not
+        # run one Quota query per row.
+        if hasattr(instance, "quota_bytes") and hasattr(instance, "mailbox"):
+            instance.mailbox.quota_value = models.Quota(
+                username=instance.mailbox.full_address,
+                bytes=instance.quota_bytes or 0,
+            )
         data = super().to_representation(instance)
-        # Reuse the quota_usage annotation set by AccountViewSet.get_queryset()
-        # to avoid a per-row Quota query in the account listing. Falls back to
-        # the SerializerMethodField (get_quota_in_percent) when unannotated.
-        if data.get("mailbox") is not None and hasattr(instance, "quota_usage"):
-            data["mailbox"]["quota_usage"] = int(instance.quota_usage or 0)
         responses = admin_signals.extra_account_serializer_data.send(
             sender=self.__class__, account=instance
         )
@@ -666,13 +669,14 @@ class WritableAccountSerializer(v1_serializers.WritableAccountSerializer):
         )
         user = self.context["request"].user
         for alias in value:
-            if alias in existing_aliases:
-                alias_obj = models.Alias.objects.filter(
-                    address=alias, internal=False
-                ).first()
-                if alias_obj and not user.can_access(alias_obj):
+            alias_obj = models.Alias.objects.filter(
+                address=alias, internal=False
+            ).first()
+            if alias_obj and not user.can_access(alias_obj):
+                if alias in existing_aliases:
                     # Managed by another administrator: left untouched by update()
                     continue
+                raise serializers.ValidationError(_("Permission denied."))
             localpart, domain = models.validate_alias_address(
                 alias,
                 user,

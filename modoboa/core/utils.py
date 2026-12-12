@@ -13,6 +13,7 @@ from django.utils.translation import gettext as _
 
 from modoboa.core.extensions import exts_pool
 from modoboa.core.password_hashers import get_configured_password_hasher, PasswordHasher
+from modoboa.lib import dovecot
 from modoboa.lib.api_client import ModoAPIClient
 from modoboa.rspamd.utils import get_rspamd_options
 
@@ -59,6 +60,18 @@ def check_for_updates():
     return update_avail, extensions
 
 
+def write_secret_file(path: str, content: bytes) -> None:
+    """Write a file holding secrets, never readable by other users.
+
+    The group keeps read access: some workers run under other users.
+    """
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+    # The mode above only applies when the file is created
+    os.fchmod(fd, os.fstat(fd).st_mode & 0o770)
+    with os.fdopen(fd, "wb") as fp:
+        fp.write(content)
+
+
 def generate_rsa_private_key(storage_path: str) -> bool:
     """Generate RSA private key for OIDC support.
 
@@ -70,7 +83,7 @@ def generate_rsa_private_key(storage_path: str) -> bool:
     env = environ.Env(OIDC_RSA_PRIVATE_KEY=(str, "NONE"))
     environ.Env.read_env(env_path)
 
-    if env("OIDC_RSA_PRIVATE_KEY") != "NONE":
+    if env("OIDC_RSA_PRIVATE_KEY") not in ("NONE", ""):
         return False
 
     private_key = rsa.generate_private_key(
@@ -84,8 +97,17 @@ def generate_rsa_private_key(storage_path: str) -> bool:
     )
     content = bytes(pem)
     content = content.replace(b"\n", b"\\n")
-    with open(env_path, "wb") as fp:
-        fp.write(b'OIDC_RSA_PRIVATE_KEY="' + content + b'"\n')
+    lines = []
+    if os.path.exists(env_path):
+        # Other variables of the file must survive
+        with open(env_path, "rb") as fp:
+            lines = [
+                line
+                for line in fp.read().splitlines()
+                if not line.startswith(b"OIDC_RSA_PRIVATE_KEY=")
+            ]
+    lines.append(b'OIDC_RSA_PRIVATE_KEY="' + content + b'"')
+    write_secret_file(env_path, b"\n".join(lines) + b"\n")
     return True
 
 
@@ -153,4 +175,11 @@ def get_capabilities():
 
     if not param_tools.get_global_parameter("hide_pro_promotion", app="core"):
         capabilities.update({"pro_promotion": {}})
+    # Mailbox directories are managed (the deletion dialogs offer to keep them).
+    # A remote Dovecot is out of reach: see Mailbox.delete_dir
+    if (
+        param_tools.get_global_parameter("handle_mailboxes", app="admin")
+        and dovecot.get_dovecot_operation_mode() == dovecot.DOVECOT_OPERATION_MODE_CMD
+    ):
+        capabilities.update({"handle_mailboxes": {}})
     return capabilities

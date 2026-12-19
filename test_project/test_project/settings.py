@@ -370,20 +370,19 @@ if TESTING:
 
 AUTH_PASSWORD_VALIDATORS = [
     {
-        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+        "NAME": "modoboa.core.password_validation.PolicyUserAttributeSimilarityValidator",
     },
     {
-        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "NAME": "modoboa.core.password_validation.PolicyMinimumLengthValidator",
     },
     {
-        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
+        "NAME": "modoboa.core.password_validation.PolicyCommonPasswordValidator",
     },
     {
-        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
+        "NAME": "modoboa.core.password_validation.PolicyNumericPasswordValidator",
     },
     {
-        "NAME": "modoboa.core.password_validation.ComplexityValidator",
-        "OPTIONS": {"upper": 1, "lower": 1, "digits": 1, "specials": 0},
+        "NAME": "modoboa.core.password_validation.PolicyComplexityValidator",
     },
 ]
 

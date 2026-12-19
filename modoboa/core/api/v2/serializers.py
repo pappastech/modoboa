@@ -39,6 +39,18 @@ class CoreGlobalParametersSerializer(serializers.Serializer):
     default_password = serializers.CharField(default="ChangeMe1!")
     random_password_length = serializers.IntegerField(min_value=8, default=8)
     allow_special_characters = serializers.BooleanField(default=False)
+
+    # Password policy (see modoboa.core.password_policy for the defaults)
+    password_min_length = serializers.IntegerField(
+        min_value=1, max_value=128, default=8
+    )
+    password_require_lowercase = serializers.BooleanField(default=True)
+    password_require_uppercase = serializers.BooleanField(default=True)
+    password_require_digits = serializers.BooleanField(default=True)
+    password_require_special = serializers.BooleanField(default=False)
+    password_block_common = serializers.BooleanField(default=True)
+    password_block_numeric = serializers.BooleanField(default=True)
+    password_block_similar = serializers.BooleanField(default=True)
     update_password_url = serializers.URLField(
         required=False, allow_blank=True, allow_null=True
     )

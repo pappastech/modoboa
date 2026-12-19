@@ -146,6 +146,79 @@ GLOBAL_PARAMETERS_STRUCT = collections.OrderedDict(
             },
         ),
         (
+            "password_policy",
+            {
+                "label": gettext_lazy("Password policy"),
+                "params": collections.OrderedDict(
+                    [
+                        (
+                            "password_min_length",
+                            {
+                                "label": gettext_lazy("Minimum length"),
+                                "help_text": gettext_lazy(
+                                    "Minimum number of characters of a password."
+                                ),
+                            },
+                        ),
+                        (
+                            "password_require_lowercase",
+                            {
+                                "label": gettext_lazy("Require a lowercase letter"),
+                            },
+                        ),
+                        (
+                            "password_require_uppercase",
+                            {
+                                "label": gettext_lazy("Require an uppercase letter"),
+                            },
+                        ),
+                        (
+                            "password_require_digits",
+                            {
+                                "label": gettext_lazy("Require a digit"),
+                            },
+                        ),
+                        (
+                            "password_require_special",
+                            {
+                                "label": gettext_lazy("Require a special character"),
+                                "help_text": gettext_lazy(
+                                    "Any character that is not a letter or a digit."
+                                ),
+                            },
+                        ),
+                        (
+                            "password_block_common",
+                            {
+                                "label": gettext_lazy("Refuse common passwords"),
+                                "help_text": gettext_lazy(
+                                    "Refuse passwords found in a list of commonly used ones."
+                                ),
+                            },
+                        ),
+                        (
+                            "password_block_numeric",
+                            {
+                                "label": gettext_lazy("Refuse all-numeric passwords"),
+                            },
+                        ),
+                        (
+                            "password_block_similar",
+                            {
+                                "label": gettext_lazy(
+                                    "Refuse passwords similar to the username"
+                                ),
+                                "help_text": gettext_lazy(
+                                    "Refuse passwords too close to the user's name, "
+                                    "username or email address."
+                                ),
+                            },
+                        ),
+                    ]
+                ),
+            },
+        ),
+        (
             "ldap",
             {
                 "label": _("LDAP"),

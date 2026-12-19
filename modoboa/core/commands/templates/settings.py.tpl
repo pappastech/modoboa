@@ -110,6 +110,7 @@ MODOBOA_APPS = (
     'modoboa.maillog',
     'modoboa.backups',
     'modoboa.bayes',
+    'modoboa.auditalerts',
     'modoboa.pdfcredentials',
     'modoboa.dmarc',
     'modoboa.imap_migration',

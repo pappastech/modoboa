@@ -17,8 +17,8 @@ class GlobalParametersAPITestCase(ModoAPITestCase):
         url = reverse("v2:parameter-global-applications")
         resp = self.client.get(url)
         self.assertEqual(resp.status_code, 200)
-        # core, admin, limits, pdf credentials, ...
-        self.assertEqual(len(resp.json()), 12)
+        # core, admin, limits, pdf credentials, ... and audit alerts (this fork)
+        self.assertEqual(len(resp.json()), 13)
 
     def test_get_structure(self):
         url = reverse("v2:parameter-global-structure")

@@ -19,7 +19,64 @@ from . import models, signals as core_signals, utils
 from .loggers import audit
 
 
-def _log_change(obj, verb: str, request) -> None:
+# Fields whose values must never be copied in the audit trail: only the fact
+# that they changed is recorded.
+SENSITIVE_FIELD_PARTS = ("password", "secret", "token", "private", "otp", "recovery")
+MAX_CHANGED_FIELDS = 30
+MAX_VALUE_LENGTH = 200
+
+
+def _audit_value(value):
+    """Return a JSON friendly, bounded copy of a field value."""
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, (list, tuple, set)):
+        return [_audit_value(item) for item in sorted(value, key=str)][:20]
+    value = str(value)
+    if len(value) > MAX_VALUE_LENGTH:
+        value = value[:MAX_VALUE_LENGTH] + "..."
+    return value
+
+
+def get_changes(version) -> dict | None:
+    """Return the fields changed by a version, compared with the previous one.
+
+    Format: {field: {"old": ..., "new": ...}}, or {field: {"masked": True}}
+    for sensitive fields. None when there is nothing to compare with (the
+    object had no earlier version, e.g. created by a job or an import).
+    """
+    from reversion.models import Version
+
+    previous = (
+        Version.objects.get_for_object_reference(
+            version.content_type.model_class(), version.object_id
+        )
+        .filter(pk__lt=version.pk)
+        .first()
+    )
+    if previous is None:
+        return None
+    try:
+        before, after = previous.field_dict, version.field_dict
+    except Exception:  # model changed since the version was saved
+        return None
+    changes = {}
+    for name in sorted(after):
+        if name in before and before[name] == after[name]:
+            continue
+        if any(part in name.lower() for part in SENSITIVE_FIELD_PARTS):
+            changes[name] = {"masked": True}
+        else:
+            changes[name] = {
+                "old": _audit_value(before.get(name)),
+                "new": _audit_value(after[name]),
+            }
+        if len(changes) >= MAX_CHANGED_FIELDS:
+            break
+    return changes
+
+
+def _log_change(obj, verb: str, request, changes: dict | None = None) -> None:
     """Log a change of an object tracked by reversion.
 
     The message is always written in English (syslog, mixed-language
@@ -29,9 +86,12 @@ def _log_change(obj, verb: str, request) -> None:
         object_type = capfirst(obj._meta.verbose_name)
     author = f"user {request.user.username}" if request else "management command"
     meta = obj._meta
+    extra = {"changes": changes} if changes else {}
     logging.getLogger("modoboa.admin").info(
         f"{object_type} '{obj}' {verb} by {author}",
-        extra=audit(f"{meta.app_label}.{meta.model_name}.{verb}", request, obj=obj),
+        extra=audit(
+            f"{meta.app_label}.{meta.model_name}.{verb}", request, obj=obj, **extra
+        ),
     )
 
 
@@ -91,7 +151,8 @@ def post_revision_commit(sender, **kwargs):
         if obj is None:
             continue
         verb = "created" if (obj.__class__, obj.pk) in created else "modified"
-        _log_change(obj, verb, request)
+        changes = get_changes(version) if verb == "modified" else None
+        _log_change(obj, verb, request, changes)
 
 
 @receiver(signals.post_delete)

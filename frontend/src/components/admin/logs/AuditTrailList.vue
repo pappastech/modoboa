@@ -77,6 +77,29 @@
               <div class="text-caption text-medium-emphasis">
                 {{ getAuditDetails(item) }}
               </div>
+              <div
+                v-for="change in getAuditChanges(item).shown"
+                :key="change.field"
+                class="text-caption"
+              >
+                <span class="font-weight-medium">{{ change.field }}</span
+                >:
+                <span v-if="change.masked" class="text-medium-emphasis">
+                  {{ $gettext('changed (value hidden)') }}
+                </span>
+                <template v-else>
+                  <span class="text-medium-emphasis">{{ change.old }}</span>
+                  →
+                  <span>{{ change.new }}</span>
+                </template>
+              </div>
+              <div
+                v-if="getAuditChanges(item).hidden"
+                class="text-caption text-medium-emphasis"
+              >
+                +{{ getAuditChanges(item).hidden }}
+                {{ $gettext('more changes (see the export)') }}
+              </div>
             </div>
             <!-- Entries written before structured fields existed -->
             <div v-else class="text-truncate" :title="item.message">
@@ -112,7 +135,7 @@ import { useGettext } from 'vue3-gettext'
 import logsApi from '@/api/logs'
 import { useDomainsStore, usePluginsStore } from '@/stores'
 import { importExportMixin } from '@/mixins/importExport'
-import { getAuditDetails } from '@/utils/audit'
+import { getAuditChanges, getAuditDetails } from '@/utils/audit'
 import debounce from 'debounce'
 import { DateTime } from 'luxon'
 

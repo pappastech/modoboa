@@ -267,6 +267,58 @@ class ManagementCommandsTestCase(SimpleModoTestCase):
             user.refresh_from_db()
             self.assertEqual(user.is_active, active, user.username)
 
+    def test_clean_inactive_accounts_notify_and_audit(self):
+        """Disabled accounts are audited and reported to the alert recipients."""
+        from django.core import mail
+
+        management.call_command("load_initial_data")
+        old = timezone.now() - relativedelta(days=90)
+        stale = factories.UserFactory(
+            username="stale@domain.test", groups=("SimpleUsers",), last_login=old
+        )
+        fresh = factories.UserFactory(
+            username="fresh@domain.test",
+            groups=("SimpleUsers",),
+            last_login=timezone.now(),
+        )
+        # No recipient yet: refuse before changing anything
+        with self.assertRaises(management.CommandError):
+            management.call_command("clean_inactive_accounts", "--silent", "--notify")
+        stale.refresh_from_db()
+        self.assertTrue(stale.is_active)
+
+        self.set_global_parameter("recipients", "ops@example.test", app="auditalerts")
+        mail.outbox = []
+        management.call_command("clean_inactive_accounts", "--silent", "--notify")
+        stale.refresh_from_db()
+        fresh.refresh_from_db()
+        self.assertFalse(stale.is_active)
+        self.assertTrue(fresh.is_active)
+        self.assertEqual(len(mail.outbox), 1)
+        message = mail.outbox[0]
+        self.assertEqual(message.to, ["ops@example.test"])
+        self.assertIn("1 inactive account(s) disabled", message.subject)
+        self.assertIn("stale@domain.test", message.body)
+        self.assertNotIn("fresh@domain.test", message.body)
+        self.assertIn("incoming mail is still delivered", message.body)
+        entry = models.Log.objects.get(action="core.user.disabled_inactive")
+        self.assertEqual(entry.object_repr, "stale@domain.test")
+        self.assertEqual(entry.actor_name, "system")
+
+        # Nothing left to do: no second email
+        management.call_command("clean_inactive_accounts", "--silent", "--notify")
+        self.assertEqual(len(mail.outbox), 1)
+
+        # A dry run neither changes nor sends anything
+        stale.is_active = True
+        stale.save(update_fields=["is_active"])
+        management.call_command(
+            "clean_inactive_accounts", "--dry-run", "--notify"
+        )
+        stale.refresh_from_db()
+        self.assertTrue(stale.is_active)
+        self.assertEqual(len(mail.outbox), 1)
+
     def test_mail_logins_follow_account(self):
         """Mail logins follow renames and go with the account."""
         management.call_command("load_initial_data")

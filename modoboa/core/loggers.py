@@ -57,6 +57,14 @@ for _code, _label in (
     ("core.api_token.deleted", gettext_lazy("API token deleted")),
     ("core.parameters.modified", gettext_lazy("Global parameters modified")),
     ("core.user.role_changed", gettext_lazy("Role changed")),
+    (
+        "core.user.disabled_inactive",
+        gettext_lazy("Account disabled for inactivity"),
+    ),
+    (
+        "core.user.deleted_inactive",
+        gettext_lazy("Account deleted for inactivity"),
+    ),
 ):
     register_audit_action(_code, _label)
 

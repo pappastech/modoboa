@@ -53,6 +53,25 @@ def validate_recipients(self, value):
     return value
 
 
+def validate_syslog_address(self, value):
+    value = value.strip()
+    if value.startswith("/"):
+        return value
+    host, _sep, port = value.rpartition(":")
+    if _sep and (not host or not port.isdigit() or not 0 < int(port) < 65536):
+        raise serializers.ValidationError(_("Use host:port or the path of a socket."))
+    if not _sep and not value:
+        raise serializers.ValidationError(_("An address is required."))
+    return value
+
+
+def validate_webhook_url(self, value):
+    value = value.strip()
+    if value and not value.lower().startswith(("http://", "https://")):
+        raise serializers.ValidationError(_("The address must start with http:// or https://"))
+    return value
+
+
 def build_serializer():
     fields = {
         "recipients": serializers.CharField(
@@ -60,6 +79,20 @@ def build_serializer():
         ),
         "validate_recipients": validate_recipients,
     }
+    fields.update(
+        {
+            "forward_syslog": serializers.BooleanField(default=False),
+            "syslog_address": serializers.CharField(default="127.0.0.1:514", max_length=255),
+            "syslog_protocol": serializers.ChoiceField(
+                choices=[("udp", "UDP"), ("tcp", "TCP")], default="udp"
+            ),
+            "forward_webhook": serializers.BooleanField(default=False),
+            "webhook_url": serializers.CharField(default="", allow_blank=True, max_length=500),
+            "webhook_secret": serializers.CharField(default="", allow_blank=True, max_length=200),
+            "validate_syslog_address": validate_syslog_address,
+            "validate_webhook_url": validate_webhook_url,
+        }
+    )
     for rule in RULES:
         fields[f"rule_{rule.id}"] = serializers.BooleanField(default=rule.default)
     for name, default, *_rest in NUMBERS:
@@ -105,5 +138,69 @@ def build_struct():
             ),
             ("rules", {"label": _("Alerts"), "params": rules}),
             ("thresholds", {"label": _("Thresholds"), "params": numbers}),
+            (
+                "forwarding",
+                {
+                    "label": _("Forwarding"),
+                    "params": collections.OrderedDict(
+                        [
+                            (
+                                "forward_syslog",
+                                {
+                                    "label": _("Forward audit entries to syslog"),
+                                    "help_text": _(
+                                        "Every audit entry is also sent, as one JSON line, "
+                                        "to a syslog server."
+                                    ),
+                                },
+                            ),
+                            (
+                                "syslog_address",
+                                {
+                                    "label": _("Syslog server"),
+                                    "help_text": _("host:port, or the path of a unix socket."),
+                                    "display": "forward_syslog=true",
+                                },
+                            ),
+                            (
+                                "syslog_protocol",
+                                {
+                                    "label": _("Syslog protocol"),
+                                    "display": "forward_syslog=true",
+                                },
+                            ),
+                            (
+                                "forward_webhook",
+                                {
+                                    "label": _("Forward audit entries to a webhook"),
+                                    "help_text": _(
+                                        "Every audit entry is POSTed as JSON "
+                                        "(up to three attempts when the server fails)."
+                                    ),
+                                },
+                            ),
+                            (
+                                "webhook_url",
+                                {
+                                    "label": _("Webhook address"),
+                                    "display": "forward_webhook=true",
+                                },
+                            ),
+                            (
+                                "webhook_secret",
+                                {
+                                    "label": _("Webhook secret"),
+                                    "help_text": _(
+                                        "When set, each request carries an "
+                                        "X-Modoboa-Signature header: the HMAC-SHA256 "
+                                        "of the body, as sha256=<hex>."
+                                    ),
+                                    "display": "forward_webhook=true",
+                                },
+                            ),
+                        ]
+                    ),
+                },
+            ),
         ]
     )

@@ -7,16 +7,18 @@ from django.dispatch import receiver
 
 from modoboa.core import signals as core_signals
 
-from . import alerts
+from . import alerts, forwarding
 
 
 def _safe_process(log):
-    try:
-        alerts.process_log(log)
-    except Exception:
-        logging.getLogger("modoboa.audit").error(
-            "Alert processing failed", exc_info=True
-        )
+    # Neither alerts nor forwarding may break the audited action
+    for step in (forwarding.forward, alerts.process_log):
+        try:
+            step(log)
+        except Exception:
+            logging.getLogger("modoboa.audit").error(
+                "Audit alert step %s failed", step.__name__, exc_info=True
+            )
 
 
 @receiver(core_signals.audit_event_created)

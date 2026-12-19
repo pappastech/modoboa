@@ -10,10 +10,19 @@
       @update:options="fetchMessages"
     >
       <template #top>
-        <ListToolbar v-model:search="search" />
+        <ListToolbar v-model:search="search">
+          <template #filters>
+            <span class="text-caption text-medium-emphasis">
+              {{ $gettext('Tip: size>5m, size<200k') }}
+            </span>
+          </template>
+        </ListToolbar>
       </template>
       <template #[`item.date`]="{ item }">
         {{ $date(item.date) }}
+      </template>
+      <template #[`item.size`]="{ item }">
+        {{ $filesize(item.size) }}
       </template>
       <template #[`item.sender`]="{ item }">
         <span :title="item.sender">
@@ -39,6 +48,7 @@ const headers = [
   { title: $gettext('Status'), key: 'status' },
   { title: $gettext('To'), key: 'rcpt' },
   { title: $gettext('From'), key: 'sender' },
+  { title: $gettext('Size'), key: 'size', align: 'end' },
 ]
 const itemsPerPageOptions = [
   { value: 10, title: '10' },

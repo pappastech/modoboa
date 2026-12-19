@@ -1,5 +1,6 @@
 """App. related viewsets."""
 
+import re
 import time
 
 from django.db.models import Q
@@ -50,10 +51,47 @@ class StatisticsViewSet(GetThrottleViewsetMixin, viewsets.ViewSet):
         return response.Response({"graphs": graphs})
 
 
+SIZE_TERM = re.compile(
+    r"(?<!\S)size\s*(>=|<=|>|<|=|:)\s*(\d+(?:\.\d+)?)\s*([kmg]?)b?(?!\S)",
+    re.IGNORECASE,
+)
+SIZE_UNITS = {"": 1, "k": 1024, "m": 1024**2, "g": 1024**3}
+SIZE_LOOKUPS = {
+    ">": "size__gt",
+    ">=": "size__gte",
+    "<": "size__lt",
+    "<=": "size__lte",
+    "=": "size",
+    ":": "size",
+}
+
+
+class MaillogSearchFilter(filters.SearchFilter):
+    """Text search plus size terms, like "size>5m" or "size<=200k".
+
+    Units are k, m and g (powers of 1024), the size is the message size in
+    bytes. Several size terms can be combined (e.g. "size>1m size<10m"); the
+    rest of the search text is matched as usual.
+    """
+
+    def get_search_terms(self, request):
+        """Return the words to match as text: everything except size terms."""
+        text = request.query_params.get(self.search_param, "")
+        text = SIZE_TERM.sub(" ", text).replace("\x00", "").replace(",", " ")
+        return text.split()
+
+    def filter_queryset(self, request, queryset, view):
+        text = request.query_params.get(self.search_param, "")
+        for operator, number, unit in SIZE_TERM.findall(text):
+            value = int(float(number) * SIZE_UNITS[unit.lower()])
+            queryset = queryset.filter(**{SIZE_LOOKUPS[operator]: value})
+        return super().filter_queryset(request, queryset, view)
+
+
 class MaillogViewSet(GetThrottleViewsetMixin, viewsets.ReadOnlyModelViewSet):
     """Simple viewset to access message log."""
 
-    filter_backends = [filters.OrderingFilter, filters.SearchFilter]
+    filter_backends = [filters.OrderingFilter, MaillogSearchFilter]
     ordering = ["-date"]
     ordering_fields = "__all__"
     pagination_class = pagination.CustomPageNumberPagination

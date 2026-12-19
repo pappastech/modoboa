@@ -98,3 +98,36 @@ class MaillogViewSetTestCase(ModoAPITestCase):
         resp = self.client.get(url)
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["count"], 4)
+
+    def test_search_by_size(self):
+        """Size terms filter on the message size, the rest is a text search."""
+        domain = models.Domain.objects.get(name="test.com")
+        factories.MaillogFactory(
+            from_domain=domain, sender="big@test.com", size=6 * 1024 * 1024
+        )
+        factories.MaillogFactory(
+            from_domain=domain, sender="mid@test.com", size=2 * 1024 * 1024
+        )
+        url = reverse("v2:maillog-list")
+
+        resp = self.client.get(url, {"search": "size>5m"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual([m["sender"] for m in resp.json()["results"]], ["big@test.com"])
+
+        resp = self.client.get(url, {"search": "size > 1 MB size<=2m"})
+        self.assertEqual([m["sender"] for m in resp.json()["results"]], ["mid@test.com"])
+
+        resp = self.client.get(url, {"search": "size>1m big@test.com"})
+        self.assertEqual([m["sender"] for m in resp.json()["results"]], ["big@test.com"])
+
+        resp = self.client.get(url, {"search": "size>1m mid@test.com big@test.com"})
+        self.assertEqual(resp.json()["count"], 0)  # every word must match
+
+        resp = self.client.get(url, {"search": "size<1k"})
+        self.assertEqual(resp.json()["count"], 4)  # the four 100-byte messages
+
+        resp = self.client.get(url, {"ordering": "-size", "search": "size>1m"})
+        self.assertEqual(
+            [m["sender"] for m in resp.json()["results"]],
+            ["big@test.com", "mid@test.com"],
+        )

@@ -141,6 +141,87 @@ If you need to rebuild you virtualenv, you can check this [part of the documenta
 
 The section below containt specific migration steps to upgrade Modoboa instance.
 
+## Version 2.14.1
+
+### Last IMAP/POP3 logins recorded by Dovecot
+
+Dovecot can now record the last IMAP and POP3 logins of each account
+itself, per protocol and client address, with its `last_login` plugin.
+They are shown in the accounts list (*Last mail login* column), on the
+account page, and to users in a *Mail clients* tab of their recent
+logins. They also count as activity for `clean_inactive_accounts`.
+
+This replaces the post-login script, which updated the last login of
+the account (`core_user.last_login`) on each IMAP or POP3 login: this
+date is now the last login to the web interface only, and is shown as
+such.
+
+If you upgrade with the installer, you have nothing to do: once
+Modoboa is upgraded, it configures the plugin, and removes the
+post-login script and the database credentials it used.
+
+Otherwise, after upgrading Modoboa and applying the migrations (they
+create the `core_maillogin` table):
+
+1. Configure the plugin as explained in
+   [last-login tracking](dovecot.md#last-login).
+2. Remove the `postlogin` service from `conf.d/10-master.conf`, and the
+   `postlogin` argument from the `executable` setting of the `imap` and
+   `pop3` services:
+
+   ```txt
+   service imap {
+       executable = imap
+   }
+
+   service pop3 {
+       executable = pop3
+   }
+   ```
+
+3. Reload Dovecot:
+
+   ``` shell
+   $ sudo systemctl reload dovecot
+   ```
+
+4. Remove the post-login script (`/usr/local/bin/postlogin.sh`), and
+   the file holding the database password it used if you created one
+   for it (`.pgpass` or `.my.cnf` in the home directory of the
+   `modoboa` user, for example).
+
+Until Dovecot is configured, the post-login script keeps recording IMAP
+and POP3 logins as web logins. Do not remove it before: these logins
+would not be recorded at all, and `clean_inactive_accounts` would see
+accounts only used from a mail client as inactive.
+
+### Permissions of postfix map files
+
+The map files written by `generate_postfix_maps` contain the password
+of the database. Previous versions left them readable by every local
+user (`0644`). They are now written with mode `0640` and the `postfix`
+group, so only root and postfix can read them.
+
+Existing files are not changed until you regenerate them. As root, run
+the command on the directory used for installation (`/etc/postfix` by
+default), then reload postfix:
+
+``` shell
+$ python manage.py generate_postfix_maps --destdir <directory>
+$ sudo systemctl reload postfix
+```
+
+The command does not rewrite the map files you modified by hand. Fix
+their permissions yourself:
+
+``` shell
+$ sudo chown root:postfix <directory>/sql-*.cf
+$ sudo chmod 640 <directory>/sql-*.cf
+```
+
+Keep the `postfix` group readable: the default configuration queries
+these maps through `proxy:`, whose process does not run as root.
+
 ## Version 2.14.0
 
 ### Accounts of renamed domains

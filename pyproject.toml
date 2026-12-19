@@ -29,10 +29,10 @@ classifiers = [
 keywords = ["email"]
 license = {file = "LICENSE"}
 dependencies = [
-	"django==5.2.19",
+	"django==5.2.20",
 	"django-phonenumber-field[phonenumbers]==9.0.0",
 	"django-reversion==6.5.2",
-	"django-otp==1.7.5",
+	"django-otp==1.8.0",
 	"django-filter",
 	"django-rename-app==0.1.7",
 	"django-environ",
@@ -47,7 +47,7 @@ dependencies = [
 	"asgiref",
 	"dnspython==2.9.2",
 	"feedparser==6.0.14",
-	"fido2==2.2.1",
+	"fido2==2.3.0",
 	"progressbar33==2.4",
 	"python-dateutil",
 	"cryptography",

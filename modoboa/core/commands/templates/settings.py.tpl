@@ -462,6 +462,7 @@ LOGGING = {
 
 SILENCED_SYSTEM_CHECKS = [
     "security.W019",  # modoboa uses iframes to display e-mails
+    "fields.W342",  # amavis tables (unmanaged): primary-key ForeignKey is fine
 ]
 
 PHONENUMBER_DB_FORMAT = 'INTERNATIONAL'

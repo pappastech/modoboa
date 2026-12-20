@@ -62,7 +62,7 @@ def credentials(account, password):
         canvas.setCreator("Modoboa")
         footer = [
             Paragraph(
-                _("Powered by Modoboa - Mail hosting made simple"), styles["Footer"]
+                _("Powered by pappastech - Mail hosting made simple"), styles["Footer"]
             )
         ]
         Frame(0, 0, 21 * cm, 2 * cm).addFromList(footer, canvas)

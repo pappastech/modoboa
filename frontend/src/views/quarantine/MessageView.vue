@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="text-headline-medium ml-4">
-      {{ $gettext('Quarantined message') }}
+      {{ $gettext('Message') }}
     </div>
     <div class="bg-white rounded-lg pa-4 position-relative mt-6 h-100">
       <v-toolbar color="white">

@@ -234,9 +234,9 @@ class AccountViewSet(core_v1_viewsets.AccountViewSet):
             apps.append(
                 {
                     "name": "amavis",
-                    "label": _("Quarantine"),
+                    "label": _("Mail review"),
                     "icon": "mdi-server-security",
-                    "description": _("Amavis quarantine"),
+                    "description": _("Review held and delivered mail"),
                     "url": "/user/quarantine",
                 }
             )

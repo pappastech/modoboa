@@ -38,15 +38,15 @@ GLOBAL_PARAMETERS_STRUCT = collections.OrderedDict(
         (
             "quarantine",
             {
-                "label": gettext_lazy("Quarantine settings"),
+                "label": gettext_lazy("Mail review settings"),
                 "params": collections.OrderedDict(
                     [
                         (
                             "max_messages_age",
                             {
-                                "label": gettext_lazy("Maximum message age"),
+                                "label": gettext_lazy("Maximum age of held mail"),
                                 "help_text": gettext_lazy(
-                                    "Quarantine messages maximum age (in days) before deletion"
+                                    "Maximum age (in days) of held (quarantined) messages before deletion"
                                 ),
                             },
                         ),

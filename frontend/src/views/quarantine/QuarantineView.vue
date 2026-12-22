@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="text-headline-medium ml-4">
-      {{ $gettext('Quarantine') }}
+      {{ $gettext('Mail review') }}
       <v-chip
         v-if="route.query.requests === '1'"
         color="primary"

@@ -13,6 +13,7 @@
           @click="close"
         />
         <v-btn
+          v-if="!message.delivered"
           class="ml-2"
           color="success"
           variant="tonal"

@@ -81,6 +81,7 @@ class MessageSerializer(serializers.Serializer):
 
     qtype = serializers.CharField()
     qreason = serializers.CharField()
+    delivered = serializers.BooleanField(default=False)
     headers = HeaderSerializer(many=True)
     body = serializers.CharField()
 

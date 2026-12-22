@@ -127,6 +127,32 @@ class QuarantineViewSetTestCase(TestDataMixin, ModoAPITestCase):
         self.assertEqual(results[0]["mailid"], smart_str(new.mail.mail_id))
         self.assertEqual(results[-1]["mailid"], smart_str(old.mail.mail_id))
 
+    def test_delivered_message_cannot_be_released(self):
+        """Delivered copies are flagged in the message view and refuse release."""
+        clean = factories.create_delivered("user@test.com")
+        mail_id = smart_str(clean.mail.mail_id)
+        detail = reverse("v2:amavis-quarantine-detail", args=[mail_id])
+        content = self.client.get(f"{detail}?rcpt=user@test.com").json()
+        self.assertTrue(content["delivered"])
+        held = self.client.get(
+            reverse(
+                "v2:amavis-quarantine-detail",
+                args=[smart_str(self.msgrcpt.mail.mail_id)],
+            )
+            + "?rcpt=user@test.com"
+        ).json()
+        self.assertFalse(held["delivered"])
+
+        url = reverse("v2:amavis-quarantine-release", args=[mail_id])
+        resp = self.client.post(url, {"rcpt": "user@test.com", "mailid": mail_id})
+        self.assertEqual(resp.status_code, 400)
+        resp = self.client.post(
+            reverse("v2:amavis-quarantine-release-selection"),
+            {"selection": [{"rcpt": "user@test.com", "mailid": mail_id}]},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 400)
+
     def test_list_delivered_mail_is_admin_only(self):
         """Copies of delivered mail only show for administrators, in the all view."""
         clean = factories.create_delivered("user@test.com")

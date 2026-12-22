@@ -129,6 +129,22 @@ class QuarantineViewSet(viewsets.GenericViewSet):
             if domain_filter is None or not rcpts.filter(domain_filter).exists():
                 raise Http404
 
+    @staticmethod
+    def _is_delivered(mail_id, rcpt) -> bool:
+        """Return True if the message was delivered to this recipient (class C or Y)."""
+        from modoboa.amavis.models import Msgrcpt
+        from modoboa.amavis.utils import ConvertFrom
+
+        return (
+            Msgrcpt.objects.annotate(str_email=ConvertFrom("rid__email"))
+            .filter(
+                mail=mail_id.encode("ascii"),
+                str_email=rcpt,
+                content__in=DELIVERED_CONTENT,
+            )
+            .exists()
+        )
+
     def get_serializer_class(self):
         if self.action == "retrieve":
             return serializers.MessageSerializer
@@ -207,6 +223,8 @@ class QuarantineViewSet(viewsets.GenericViewSet):
                 if rcpt == mb.full_address or rcpt in mb.alias_addresses:
                     SQLconnector().set_msgrcpt_status(rcpt, pk, "V")
         mail = SQLemail(pk.encode("ascii"), dformat="plain")
+        # Copies of delivered mail cannot be released (they already reached the mailbox)
+        mail.delivered = self._is_delivered(pk, rcpt)
         serializer = self.get_serializer(mail)
         return response.Response(serializer.data)
 
@@ -225,6 +243,10 @@ class QuarantineViewSet(viewsets.GenericViewSet):
         msgrcpts = []
         for item in selection:
             self._check_message_access(request, item["mailid"], item["rcpt"])
+            if self._is_delivered(item["mailid"], item["rcpt"]):
+                raise exceptions.ValidationError(
+                    {"detail": _("Delivered messages cannot be released")}
+                )
             msgrcpts += [
                 (
                     item["mailid"],

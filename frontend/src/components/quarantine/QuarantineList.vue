@@ -232,19 +232,39 @@ const authStore = useAuthStore()
 const { displayNotification } = useBusStore()
 const { manualLearningEnabled, learningRecipients } = await useAmavis()
 
-const currentPage = ref(1)
-const itemsPerPageR = ref(10)
+// Filters, search, sort and page are kept for the browser session, so coming
+// back from a message shows the list as it was left.
+const STATE_KEY = 'quarantineListState'
+const loadState = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem(STATE_KEY)) || {}
+  } catch {
+    return {}
+  }
+}
+const saved = loadState()
+
+const currentPage = ref(saved.page || 1)
+const itemsPerPageR = ref(saved.itemsPerPage || 10)
 const learningDatabase = ref(null)
 const learningRecipientRef = ref(null)
 const loading = ref(false)
 const messages = ref([])
-const search = ref('')
-const searchCriteria = ref('both')
+const search = ref(saved.search || '')
+const searchCriteria = ref(saved.criteria || 'both')
 const selected = ref([])
-const sortByR = ref([{ key: 'datetime', order: 'desc' }])
+const sortByR = ref(
+  Array.isArray(saved.sortBy) && saved.sortBy.length
+    ? saved.sortBy
+    : [{ key: 'datetime', order: 'desc' }]
+)
 const totalMessages = ref(0)
-const typeFilter = ref('all')
-const viewMode = ref('held')
+const typeFilter = ref(saved.typeFilter || 'all')
+const viewMode = ref(
+  saved.viewMode === 'all' && authStore.authUser.role !== constants.USER
+    ? 'all'
+    : 'held'
+)
 
 // Auto refresh: off by default, remembered in this browser
 const refreshOptions = [
@@ -437,6 +457,25 @@ watch(refreshInterval, (value) => {
   localStorage.setItem('quarantineRefresh', String(value))
   startRefresh()
 })
+
+watch(
+  [currentPage, itemsPerPageR, search, searchCriteria, sortByR, typeFilter, viewMode],
+  () => {
+    sessionStorage.setItem(
+      STATE_KEY,
+      JSON.stringify({
+        page: currentPage.value,
+        itemsPerPage: itemsPerPageR.value,
+        search: search.value,
+        criteria: searchCriteria.value,
+        sortBy: sortByR.value,
+        typeFilter: typeFilter.value,
+        viewMode: viewMode.value,
+      })
+    )
+  },
+  { deep: true }
+)
 
 onMounted(startRefresh)
 onBeforeUnmount(stopRefresh)

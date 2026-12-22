@@ -199,7 +199,7 @@
         {{ $date(item.datetime) }}
       </template>
       <template #bottom>
-        <div class="d-flex flex-wrap align-center">
+        <div class="d-flex flex-column">
           <div class="px-4 py-1 text-caption text-medium-emphasis">
             <div class="d-flex flex-wrap align-center ga-3">
               <span class="font-weight-bold">{{ $gettext('Type') }}</span>
@@ -226,8 +226,7 @@
               </span>
             </div>
           </div>
-          <v-spacer />
-          <v-data-table-footer />
+          <v-data-table-footer class="w-100 justify-end" />
         </div>
       </template>
     </v-data-table-server>

@@ -200,18 +200,31 @@
       </template>
       <template #bottom>
         <div class="d-flex flex-wrap align-center">
-          <div
-            class="d-flex flex-wrap align-center ga-4 px-4 text-caption text-medium-emphasis"
-          >
-            <span class="font-weight-bold">{{ $gettext('Legend') }}</span>
-            <span
-              v-for="entry in statusLegend"
-              :key="entry.icon"
-              class="d-inline-flex align-center ga-1"
-            >
-              <v-icon :icon="entry.icon" size="small" />
-              {{ entry.label }}
-            </span>
+          <div class="px-4 py-1 text-caption text-medium-emphasis">
+            <div class="d-flex flex-wrap align-center ga-3">
+              <span class="font-weight-bold">{{ $gettext('Type') }}</span>
+              <span
+                v-for="entry in typeLegend"
+                :key="entry.key"
+                class="d-inline-flex align-center ga-1"
+              >
+                <v-chip :color="entry.color" size="x-small" label>
+                  {{ entry.key }}
+                </v-chip>
+                {{ entry.label }}
+              </span>
+            </div>
+            <div class="d-flex flex-wrap align-center ga-3 mt-1">
+              <span class="font-weight-bold">{{ $gettext('Status') }}</span>
+              <span
+                v-for="entry in statusLegend"
+                :key="entry.icon"
+                class="d-inline-flex align-center ga-1"
+              >
+                <v-icon :icon="entry.icon" size="small" />
+                {{ entry.label }}
+              </span>
+            </div>
           </div>
           <v-spacer />
           <v-data-table-footer />
@@ -370,6 +383,8 @@ const getDeliveryLabel = (value) => {
   }
   return labels[value] || ''
 }
+
+const typeLegend = messageTypes.filter((entry) => entry.key !== 'all')
 
 const statusLegend = [
   { icon: 'mdi-reply', label: $gettext('Message released') },

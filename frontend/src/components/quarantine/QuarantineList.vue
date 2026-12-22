@@ -245,7 +245,7 @@ const loadState = () => {
 const saved = loadState()
 
 const currentPage = ref(saved.page || 1)
-const itemsPerPageR = ref(saved.itemsPerPage || 10)
+const itemsPerPageR = ref(saved.itemsPerPage || 25)
 const learningDatabase = ref(null)
 const learningRecipientRef = ref(null)
 const loading = ref(false)
@@ -393,7 +393,7 @@ const _fetchContent = async (opts) => {
   }
   const params = {
     page: currentPage.value || 1,
-    page_size: itemsPerPageR.value || 10,
+    page_size: itemsPerPageR.value || 25,
   }
   if (sortByR.value && sortByR.value.length) {
     params.ordering = sortByR.value

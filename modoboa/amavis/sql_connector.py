@@ -146,7 +146,8 @@ class SQLconnector:
             self.messages = self._get_quarantine_content(request)
             self.messages = self.messages.values(*self.QUARANTINE_FIELDS)
 
-            order = self.ordering
+            # Newest first unless the caller asked for something else
+            order = self.ordering or "-datetime"
             if order is not None:
                 sign = ""
                 if order[0] == "-":

@@ -116,6 +116,17 @@ class QuarantineViewSetTestCase(TestDataMixin, ModoAPITestCase):
         resp = self.client.get(f"{url}?rcpt=user%2Btag@test.com")
         self.assertEqual(resp.status_code, 200)
 
+    def test_list_default_order_is_newest_first(self):
+        """Without an ordering parameter the newest message comes first."""
+        old = factories.create_spam("user@test.com")
+        old.mail.time_num = old.mail.time_num - 3600
+        old.mail.save(update_fields=["time_num"])
+        new = factories.create_spam("user@test.com")
+        url = reverse("v2:amavis-quarantine-list")
+        results = self.client.get(url).json()["results"]
+        self.assertEqual(results[0]["mailid"], smart_str(new.mail.mail_id))
+        self.assertEqual(results[-1]["mailid"], smart_str(old.mail.mail_id))
+
     def test_list_delivered_mail_is_admin_only(self):
         """Copies of delivered mail only show for administrators, in the all view."""
         clean = factories.create_delivered("user@test.com")

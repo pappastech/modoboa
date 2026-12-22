@@ -109,7 +109,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useGettext } from 'vue3-gettext'
 import { useAuthStore, useBusStore } from '@/stores'
 import { useAmavis } from '@/composables/amavis'
@@ -142,6 +142,13 @@ const selfServiceMode = computed(() => {
 const { manualLearningEnabled, learningRecipients } = selfServiceMode.value
   ? { manualLearningEnabled: ref(false), learningRecipients: ref([]) }
   : await useAmavis()
+
+// Leaving for anything but the list forgets the list's saved filters
+onBeforeRouteLeave((to) => {
+  if (to.name !== 'QuarantineView') {
+    sessionStorage.removeItem('quarantineListState')
+  }
+})
 
 const close = () => {
   router.go(-1)

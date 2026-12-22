@@ -217,7 +217,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ListToolbar from '@/components/tools/ListToolbar.vue'
 import { useGettext } from 'vue3-gettext'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import debounce from 'debounce'
 import { useAuthStore, useBusStore } from '@/stores'
 import { useAmavis } from '@/composables/amavis'
@@ -476,6 +476,14 @@ watch(
   },
   { deep: true }
 )
+
+// The saved state only survives a trip to a message and back: going anywhere
+// else forgets it, so opening Quarantine from the menu starts on Held.
+onBeforeRouteLeave((to) => {
+  if (to.name !== 'QuarantineMessageView') {
+    sessionStorage.removeItem(STATE_KEY)
+  }
+})
 
 onMounted(startRefresh)
 onBeforeUnmount(stopRefresh)

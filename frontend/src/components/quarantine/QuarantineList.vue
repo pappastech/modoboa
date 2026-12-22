@@ -110,6 +110,17 @@
                 </v-list-item>
               </template>
             </v-select>
+            <v-select
+              v-model="refreshInterval"
+              variant="outlined"
+              :items="refreshOptions"
+              :label="$gettext('Auto refresh')"
+              prepend-inner-icon="mdi-refresh"
+              class="flex-grow-0"
+              style="width: 170px"
+              density="compact"
+              hide-details
+            />
           </template>
           <template #tools>
             <v-btn
@@ -203,7 +214,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ListToolbar from '@/components/tools/ListToolbar.vue'
 import { useGettext } from 'vue3-gettext'
 import { useRoute, useRouter } from 'vue-router'
@@ -230,10 +241,23 @@ const messages = ref([])
 const search = ref('')
 const searchCriteria = ref('both')
 const selected = ref([])
-const sortByR = ref([])
+const sortByR = ref([{ key: 'datetime', order: 'desc' }])
 const totalMessages = ref(0)
 const typeFilter = ref('all')
 const viewMode = ref('held')
+
+// Auto refresh: off by default, remembered in this browser
+const refreshOptions = [
+  { title: $gettext('Off'), value: 0 },
+  { title: $gettext('Every 10 seconds'), value: 10 },
+  { title: $gettext('Every 30 seconds'), value: 30 },
+  { title: $gettext('Every 60 seconds'), value: 60 },
+]
+const storedRefresh = Number(localStorage.getItem('quarantineRefresh'))
+const refreshInterval = ref(
+  refreshOptions.some((opt) => opt.value === storedRefresh) ? storedRefresh : 0
+)
+let refreshTimer = null
 
 // Copies of delivered mail are only available to administrators
 const canViewAllMail = authStore.authUser.role !== constants.USER
@@ -341,8 +365,12 @@ const updatedOptions = async ({ page, itemsPerPage, sortBy }) => {
   fetchContent()
 }
 
-const _fetchContent = async () => {
-  loading.value = true
+const _fetchContent = async (opts) => {
+  // silent: background refresh, no spinner and the selection is kept
+  const silent = opts?.silent === true
+  if (!silent) {
+    loading.value = true
+  }
   const params = {
     page: currentPage.value || 1,
     page_size: itemsPerPageR.value || 10,
@@ -369,13 +397,49 @@ const _fetchContent = async () => {
     const resp = await api.getQuarantineContent(params)
     messages.value = resp.data.results
     totalMessages.value = resp.data.count
-    selected.value = []
+    if (silent) {
+      selected.value = resp.data.results.filter((row) =>
+        selected.value.some(
+          (sel) => sel.mailid === row.mailid && sel.to_address === row.to_address
+        )
+      )
+    } else {
+      selected.value = []
+    }
   } finally {
-    loading.value = false
+    if (!silent) {
+      loading.value = false
+    }
   }
 }
 
 const fetchContent = debounce(_fetchContent, 500)
+
+const stopRefresh = () => {
+  if (refreshTimer) {
+    clearInterval(refreshTimer)
+    refreshTimer = null
+  }
+}
+
+const startRefresh = () => {
+  stopRefresh()
+  if (refreshInterval.value > 0) {
+    refreshTimer = setInterval(() => {
+      if (!document.hidden && !loading.value) {
+        _fetchContent({ silent: true }).catch(() => {})
+      }
+    }, refreshInterval.value * 1000)
+  }
+}
+
+watch(refreshInterval, (value) => {
+  localStorage.setItem('quarantineRefresh', String(value))
+  startRefresh()
+})
+
+onMounted(startRefresh)
+onBeforeUnmount(stopRefresh)
 
 const openMessage = (event, { item }) => {
   router.push({

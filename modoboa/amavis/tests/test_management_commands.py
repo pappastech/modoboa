@@ -43,3 +43,34 @@ class ManagementCommandTestCase(ModoTestCase):
         call_command("qcleanup")
         with self.assertRaises(models.Msgrcpt.DoesNotExist):
             msgrcpt.refresh_from_db()
+
+    def _age(self, msgrcpt, days):
+        msgrcpt.mail.time_num = int(
+            (timezone.now() - relativedelta(days=days)).strftime("%s")
+        )
+        msgrcpt.mail.save(update_fields=["time_num"])
+
+    def test_qcleanup_delivered_mail_has_its_own_age(self):
+        """Delivered mail is purged with max_clean_messages_age, held mail with
+        max_messages_age."""
+        self.set_global_parameter("max_messages_age", 30)
+        self.set_global_parameter("max_clean_messages_age", 10)
+        old_clean = factories.create_delivered("user@test.com")
+        old_spammy = factories.create_delivered("user@test.com", content="Y")
+        recent_clean = factories.create_delivered("user@test.com")
+        old_spam = factories.create_spam("user@test.com")
+        older_spam = factories.create_spam("user@test.com")
+        self._age(old_clean, 12)
+        self._age(old_spammy, 12)
+        self._age(recent_clean, 5)
+        self._age(old_spam, 12)
+        self._age(older_spam, 40)
+
+        call_command("qcleanup")
+
+        for gone in (old_clean, old_spammy, older_spam):
+            with self.assertRaises(models.Msgrcpt.DoesNotExist):
+                gone.refresh_from_db()
+        # Not yet past their own limit
+        recent_clean.refresh_from_db()
+        old_spam.refresh_from_db()

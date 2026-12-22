@@ -116,6 +116,37 @@ class QuarantineViewSetTestCase(TestDataMixin, ModoAPITestCase):
         resp = self.client.get(f"{url}?rcpt=user%2Btag@test.com")
         self.assertEqual(resp.status_code, 200)
 
+    def test_list_delivered_mail_is_admin_only(self):
+        """Copies of delivered mail only show for administrators, in the all view."""
+        clean = factories.create_delivered("user@test.com")
+        factories.create_delivered("user@test.com", content="Y", score=7.5)
+        url = reverse("v2:amavis-quarantine-list")
+
+        # Default (held) view: only the quarantined spam
+        content = self.client.get(url).json()
+        self.assertEqual(content["count"], 1)
+
+        # Administrator, all mail: spam + the two delivered copies
+        content = self.client.get(f"{url}?view=all").json()
+        self.assertEqual(content["count"], 3)
+        self.assertEqual({m["type"] for m in content["results"]}, {"S", "C", "Y"})
+        delivered = [m for m in content["results"] if m["type"] != "S"]
+        self.assertEqual({m["delivery"] for m in delivered}, {"P"})
+        content = self.client.get(f"{url}?view=all&msgtype=Y").json()
+        self.assertEqual(content["count"], 1)
+
+        # Simple user: never, even when asking for the all view
+        user = core_models.User.objects.get(username="user@test.com")
+        self.client.force_authenticate(user)
+        content = self.client.get(f"{url}?view=all").json()
+        self.assertEqual(content["count"], 1)
+        mail_id = smart_str(clean.mail.mail_id)
+        detail = reverse("v2:amavis-quarantine-detail", args=[mail_id])
+        resp = self.client.get(f"{detail}?rcpt=user@test.com")
+        self.assertEqual(resp.status_code, 404)
+        resp = self.client.get(reverse("v2:amavis-quarantine-headers", args=[mail_id]))
+        self.assertEqual(resp.status_code, 404)
+
     def test_retrieve(self):
         mail_id = smart_str(self.msgrcpt.mail.mail_id)
         rcpt = smart_str(self.msgrcpt.rid.email)

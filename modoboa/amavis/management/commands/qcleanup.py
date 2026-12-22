@@ -8,6 +8,7 @@ from django.db.models import Count
 
 from modoboa.parameters import tools as param_tools
 from ...models import Maddr, Msgrcpt, Msgs
+from ...sql_connector import DELIVERED_CONTENT
 
 
 class Command(BaseCommand):
@@ -52,21 +53,30 @@ class Command(BaseCommand):
             if not msg.msgrcpt_set.exclude(rs__in=flags).count():
                 msg.delete()
 
-        self.__vprint(
-            "Deleting messages older than {} days...".format(conf["max_messages_age"])
+        # Messages whose recipients were all delivered (content C = clean,
+        # Y = spam-tagged but delivered) are kept for their own period.
+        held_ids = Msgrcpt.objects.exclude(content__in=DELIVERED_CONTENT).values(
+            "mail_id"
         )
-        limit = int(time.time()) - (conf["max_messages_age"] * 24 * 3600)
-        while True:
-            qset = Msgs.objects.filter(
-                pk__in=list(
-                    Msgs.objects.filter(time_num__lt=limit).values_list(
-                        "pk", flat=True
-                    )[:5000]
+        now = int(time.time())
+        for label, days, held in (
+            ("held", conf["max_messages_age"], True),
+            ("delivered", conf["max_clean_messages_age"], False),
+        ):
+            self.__vprint(f"Deleting {label} messages older than {days} days...")
+            limit = now - (days * 24 * 3600)
+            while True:
+                candidates = Msgs.objects.filter(time_num__lt=limit)
+                if held:
+                    candidates = candidates.filter(mail_id__in=held_ids)
+                else:
+                    candidates = candidates.exclude(mail_id__in=held_ids)
+                qset = Msgs.objects.filter(
+                    pk__in=list(candidates.values_list("pk", flat=True)[:5000])
                 )
-            )
-            if not qset.exists():
-                break
-            qset.delete()
+                if not qset.exists():
+                    break
+                qset.delete()
 
         self.__vprint("Deleting unreferenced e-mail addresses...")
         while True:

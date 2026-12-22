@@ -12,6 +12,11 @@ from .models import Maddr, Msgrcpt, Quarantine
 from .utils import ConvertFrom, fix_utf8_encoding, smart_bytes, smart_str
 
 
+# msgrcpt.content values of mail that was delivered (C = clean, Y = spam-tagged
+# but delivered). Copies of such mail are only visible to administrators.
+DELIVERED_CONTENT = ("C", "Y")
+
+
 def reverse_domain_names(domains):
     """Return a list of reversed domain names."""
     return [".".join(reversed(domain.split("."))) for domain in domains]
@@ -33,6 +38,7 @@ class SQLconnector:
         "content",
         "bspam_level",
         "rs",
+        "ds",
         "rid__email",
         "mail__from_addr",
         "mail__subject",
@@ -90,6 +96,11 @@ class SQLconnector:
             else Q(rs="p")
         )
         flt = self._apply_msgrcpt_filters(flt)
+        if request.GET.get("view") == "all" and self.user.role != "SimpleUsers":
+            # Administrators may also browse copies of delivered mail
+            pass
+        else:
+            flt &= ~Q(content__in=DELIVERED_CONTENT)
         search = request.GET.get("search")
         if search:
             criteria = request.GET.get("criteria", "both")
@@ -166,6 +177,7 @@ class SQLconnector:
                 "type": qm["content"],
                 "score": qm["bspam_level"],
                 "status": qm["rs"],
+                "delivery": qm["ds"],
             }
             if qm["rs"] in ["", " "]:
                 m["style"] = "unseen"

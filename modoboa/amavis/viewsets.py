@@ -18,7 +18,7 @@ from rest_framework import (
 )
 from rest_framework.decorators import action
 
-from modoboa.amavis.sql_connector import SQLconnector
+from modoboa.amavis.sql_connector import DELIVERED_CONTENT, SQLconnector
 from modoboa.core.loggers import audit
 from modoboa.lib.paginator import Paginator
 from modoboa.lib.permissions import CanViewDomain
@@ -113,6 +113,8 @@ class QuarantineViewSet(viewsets.GenericViewSet):
         if rcpt is not None:
             rcpts = rcpts.filter(str_email=rcpt)
         if request.user.role == "SimpleUsers":
+            # Copies of delivered mail are for administrators only
+            rcpts = rcpts.exclude(content__in=DELIVERED_CONTENT)
             if not rcpts.filter(get_user_recipients_filter(request.user)).exists():
                 raise Http404
         else:

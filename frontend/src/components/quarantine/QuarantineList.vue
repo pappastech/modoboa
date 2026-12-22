@@ -64,6 +64,23 @@
             </v-text-field>
           </template>
           <template #filters>
+            <v-btn-toggle
+              v-if="canViewAllMail"
+              v-model="viewMode"
+              mandatory
+              density="compact"
+              variant="outlined"
+              divided
+              color="primary"
+              @update:model-value="fetchContent"
+            >
+              <v-btn value="held" size="small">
+                {{ $gettext('Held') }}
+              </v-btn>
+              <v-btn value="all" size="small">
+                {{ $gettext('All mail') }}
+              </v-btn>
+            </v-btn-toggle>
             <v-select
               v-model="typeFilter"
               variant="outlined"
@@ -100,7 +117,7 @@
               variant="tonal"
               icon="mdi-check"
               size="small"
-              :disabled="selected.length === 0"
+              :disabled="selected.length === 0 || selectionHasDelivered"
               :title="$gettext('Release selection')"
               :loading="loading"
               @click="releaseSelection"
@@ -146,6 +163,9 @@
           {{ item.type }}
         </v-chip>
       </template>
+      <template #[`item.delivery`]="{ item }">
+        {{ getDeliveryLabel(item.delivery) }}
+      </template>
       <template #[`item.status`]="{ item }">
         <v-icon
           v-if="item.status"
@@ -183,7 +203,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ListToolbar from '@/components/tools/ListToolbar.vue'
 import { useGettext } from 'vue3-gettext'
 import { useRoute, useRouter } from 'vue-router'
@@ -213,6 +233,14 @@ const selected = ref([])
 const sortByR = ref([])
 const totalMessages = ref(0)
 const typeFilter = ref('all')
+const viewMode = ref('held')
+
+// Copies of delivered mail are only available to administrators
+const canViewAllMail = authStore.authUser.role !== constants.USER
+
+const selectionHasDelivered = computed(() =>
+  selected.value.some((item) => ['C', 'Y'].includes(item.type))
+)
 
 const messageTypes = [
   { color: '', key: 'all', label: 'All' },
@@ -232,6 +260,7 @@ const headers = [
   { title: '', key: 'type', width: '5%' },
   { title: '', key: 'status', width: '5%' },
   { title: $gettext('Score'), key: 'score' },
+  { title: $gettext('Delivery'), key: 'delivery', sortable: false },
   { title: $gettext('To'), key: 'to_address' },
   { title: $gettext('From'), key: 'from_address' },
   { title: $gettext('Subject'), key: 'subject' },
@@ -266,6 +295,17 @@ const getTypeColor = (value) => {
     return 'success'
   }
   return ''
+}
+
+const getDeliveryLabel = (value) => {
+  const labels = {
+    P: $gettext('Delivered'),
+    D: $gettext('Discarded'),
+    B: $gettext('Bounced'),
+    R: $gettext('Rejected'),
+    T: $gettext('Temporary failure'),
+  }
+  return labels[value] || ''
 }
 
 const getStatusIcon = (item) => {
@@ -321,6 +361,9 @@ const _fetchContent = async () => {
   }
   if (route.query?.requests === '1') {
     params.viewrequests = 1
+  }
+  if (canViewAllMail && viewMode.value === 'all') {
+    params.view = 'all'
   }
   try {
     const resp = await api.getQuarantineContent(params)

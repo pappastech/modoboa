@@ -49,7 +49,18 @@ GLOBAL_PARAMETERS_STRUCT = collections.OrderedDict(
                                     "Quarantine messages maximum age (in days) before deletion"
                                 ),
                             },
-                        )
+                        ),
+                        (
+                            "max_clean_messages_age",
+                            {
+                                "label": gettext_lazy("Maximum age of delivered mail"),
+                                "help_text": gettext_lazy(
+                                    "Maximum age (in days) of the copies kept of mail "
+                                    "that was delivered (clean and spam-tagged), "
+                                    "before deletion"
+                                ),
+                            },
+                        ),
                     ]
                 ),
             },

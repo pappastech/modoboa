@@ -159,6 +159,13 @@ def create_spam(rcpt, sender="spam@evil.corp", rs=" "):
     )
 
 
+def create_delivered(rcpt, sender="friend@good.corp", content="C", score=0.5):
+    """Create a delivered message (clean, or spam-tagged) with a stored copy."""
+    return create_quarantined_msg(
+        rcpt, sender, " ", "", bspam_level=score, content=content, ds="P"
+    )
+
+
 def create_virus(rcpt, sender="virus@evil.corp", rs=" "):
     """Create a virus."""
     return create_quarantined_msg(rcpt, sender, rs, VIRUS_BODY, content="V")

@@ -12,6 +12,7 @@ class GlobalParametersSerializer(serializers.Serializer):
     localpart_is_case_sensitive = serializers.BooleanField(default=False)
     recipient_delimiter = serializers.CharField(default="", allow_blank=True)
     max_messages_age = serializers.IntegerField(default=14)
+    max_clean_messages_age = serializers.IntegerField(default=14, min_value=1)
     released_msgs_cleanup = serializers.BooleanField(default=False)
     am_pdp_mode = serializers.ChoiceField(
         choices=[("inet", "inet"), ("unix", "unix")],
@@ -89,6 +90,7 @@ class CompactMessageSerializer(serializers.Serializer):
     mailid = serializers.CharField()
     type = serializers.CharField()
     status = serializers.CharField()
+    delivery = serializers.CharField(allow_blank=True, required=False)
     score = serializers.CharField()
     to_address = serializers.CharField()
     from_address = serializers.CharField()

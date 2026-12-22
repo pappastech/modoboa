@@ -198,6 +198,25 @@
       <template #[`item.datetime`]="{ item }">
         {{ $date(item.datetime) }}
       </template>
+      <template #bottom>
+        <div class="d-flex flex-wrap align-center">
+          <div
+            class="d-flex flex-wrap align-center ga-4 px-4 text-caption text-medium-emphasis"
+          >
+            <span class="font-weight-bold">{{ $gettext('Legend') }}</span>
+            <span
+              v-for="entry in statusLegend"
+              :key="entry.icon"
+              class="d-inline-flex align-center ga-1"
+            >
+              <v-icon :icon="entry.icon" size="small" />
+              {{ entry.label }}
+            </span>
+          </div>
+          <v-spacer />
+          <v-data-table-footer />
+        </div>
+      </template>
     </v-data-table-server>
     <ConfirmDialog ref="learningRecipientRef">
       <v-radio-group v-model="learningDatabase" class="mt-4" hide-details>
@@ -245,7 +264,7 @@ const loadState = () => {
 const saved = loadState()
 
 const currentPage = ref(saved.page || 1)
-const itemsPerPageR = ref(saved.itemsPerPage || 25)
+const itemsPerPageR = ref(saved.itemsPerPage || 10)
 const learningDatabase = ref(null)
 const learningRecipientRef = ref(null)
 const loading = ref(false)
@@ -352,6 +371,15 @@ const getDeliveryLabel = (value) => {
   return labels[value] || ''
 }
 
+const statusLegend = [
+  { icon: 'mdi-reply', label: $gettext('Message released') },
+  { icon: 'mdi-thumb-down-outline', label: $gettext('Message marked as spam') },
+  {
+    icon: 'mdi-thumb-up-outline',
+    label: $gettext('Message marked as non-spam'),
+  },
+]
+
 const getStatusIcon = (item) => {
   if (item.status === 'R') {
     return 'mdi-reply'
@@ -393,7 +421,7 @@ const _fetchContent = async (opts) => {
   }
   const params = {
     page: currentPage.value || 1,
-    page_size: itemsPerPageR.value || 25,
+    page_size: itemsPerPageR.value || 10,
   }
   if (sortByR.value && sortByR.value.length) {
     params.ordering = sortByR.value

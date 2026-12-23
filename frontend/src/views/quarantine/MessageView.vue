@@ -88,10 +88,10 @@
           <v-col cols="2" class="font-weight-bold">
             {{ header.name }}
           </v-col>
-          <v-col cols="10">{{ header.value }}</v-col>
+          <v-col cols="10" class="message-header-value">{{ header.value }}</v-col>
         </v-row>
       </div>
-      <div class="mt-4" v-html="message.body" />
+      <div class="mt-4 message-body" v-html="message.body" />
     </div>
     <ConfirmDialog ref="learningRecipientRef">
       <v-radio-group v-model="learningDatabase" class="mt-4" hide-details>
@@ -257,3 +257,25 @@ const resp = await api.getMessageContent(
 )
 message.value = resp.data
 </script>
+
+<style scoped>
+/* The body arrives as <pre>text</pre>: keep line breaks but wrap long lines
+   (and unbreakable ones such as URLs) inside the pane instead of running
+   past its right edge. */
+.message-body {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.message-body :deep(pre) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.message-body :deep(img),
+.message-body :deep(table) {
+  max-width: 100%;
+}
+.message-header-value {
+  overflow-wrap: anywhere;
+}
+</style>

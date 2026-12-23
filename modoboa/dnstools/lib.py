@@ -22,33 +22,33 @@ def _get_record_type_value(records, rr_type):
     return None
 
 
-def get_spf_record(domain):
+def get_spf_record(domain, strict=False):
     """Return SPF record for domain (if any)."""
-    records = admin_lib.get_dns_records(domain, "TXT")
+    records = admin_lib.get_dns_records(domain, "TXT", strict=strict)
     return _get_record_type_value(records, "spf1")
 
 
-def get_dkim_record(domain, selector):
+def get_dkim_record(domain, selector, strict=False):
     """Return DKIM records form domain (if any)."""
     name = f"{selector}._domainkey.{domain}"
-    records = admin_lib.get_dns_records(name, "TXT")
+    records = admin_lib.get_dns_records(name, "TXT", strict=strict)
     return _get_record_type_value(records, "DKIM1")
 
 
-def get_dmarc_record(domain):
+def get_dmarc_record(domain, strict=False):
     """Return DMARC record for domain (if any)."""
     name = f"_dmarc.{domain}"
-    records = admin_lib.get_dns_records(name, "TXT")
+    records = admin_lib.get_dns_records(name, "TXT", strict=strict)
     return _get_record_type_value(records, "DMARC1")
 
 
-def _get_simple_record(name):
+def _get_simple_record(name, strict=False):
     """We just want to know if name is declared."""
     rtypes = ["A", "CNAME"]
     if param_tools.get_global_parameter("enable_ipv6_mx_checks", app="admin"):
         rtypes.append("AAAA")
     for rdtype in rtypes:
-        records = admin_lib.get_dns_records(name, rdtype)
+        records = admin_lib.get_dns_records(name, rdtype, strict=strict)
         if records is not None:
             break
     else:
@@ -59,14 +59,14 @@ def _get_simple_record(name):
     return value
 
 
-def get_autoconfig_record(domain):
+def get_autoconfig_record(domain, strict=False):
     """Return autoconfig record for domain (if any)."""
-    return _get_simple_record(f"autoconfig.{domain}")
+    return _get_simple_record(f"autoconfig.{domain}", strict=strict)
 
 
-def get_autodiscover_record(domain):
+def get_autodiscover_record(domain, strict=False):
     """Return autodiscover record for domain (if any)."""
-    return _get_simple_record(f"autodiscover.{domain}")
+    return _get_simple_record(f"autodiscover.{domain}", strict=strict)
 
 
 class DNSSyntaxError(Exception):

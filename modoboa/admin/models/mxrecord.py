@@ -2,7 +2,7 @@
 
 import datetime
 
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 from modoboa.parameters import tools as param_tools
@@ -37,20 +37,27 @@ class MXRecordManager(models.Manager):
                 yield record
             return
 
-        self.get_queryset().filter(domain=domain).delete()
+        # Replace the stored records only once the lookup has given an answer:
+        # when it fails (timeout...), keep what we have rather than none.
+        try:
+            domain_mxs = lib.get_domain_mx_list(domain.name, strict=True)
+        except lib.DNSLookupError:
+            yield from self.get_queryset().filter(domain=domain)
+            return
 
         delta = datetime.timedelta(seconds=ttl)
-        domain_mxs = lib.get_domain_mx_list(domain.name)
-        if len(domain_mxs) == 0:
-            return
-        for mx_addr, mx_ip_addr in domain_mxs:
-            record = self.get_queryset().create(
-                domain=domain,
-                name="{}".format(mx_addr.strip(".")),
-                address=f"{mx_ip_addr}",
-                updated=now + delta,
-            )
-            yield record
+        with transaction.atomic():
+            self.get_queryset().filter(domain=domain).delete()
+            created = [
+                self.get_queryset().create(
+                    domain=domain,
+                    name="{}".format(mx_addr.strip(".")),
+                    address=f"{mx_ip_addr}",
+                    updated=now + delta,
+                )
+                for mx_addr, mx_ip_addr in domain_mxs
+            ]
+        yield from created
 
 
 class MXRecord(models.Model):

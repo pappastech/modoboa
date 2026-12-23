@@ -1,5 +1,6 @@
 """DNSBL related tests."""
 
+import datetime
 from unittest import mock
 
 import dns.resolver
@@ -9,6 +10,7 @@ from testfixtures import LogCapture
 
 from django.core import mail
 from django.test import override_settings
+from django.utils import timezone
 from django.utils.translation import gettext as _
 
 import django_rq
@@ -19,7 +21,7 @@ from modoboa.core import models as core_models, factories as core_factories
 from modoboa.lib.tests import ModoTestCase
 from . import utils
 from .. import factories, models
-from ..lib import get_domain_mx_list
+from ..lib import DNSLookupError, get_domain_mx_list
 
 
 class MXTestCase(ModoTestCase):
@@ -349,3 +351,53 @@ class DNSChecksTestCase(ModoTestCase):
             DNSChecker().run(self.domain, ttl=0)
 
         self.assertIs(self.domain.dkim_record, None)
+
+
+class MXLookupFailureTestCase(ModoTestCase):
+    """The stored MX records survive a failed lookup."""
+
+    @classmethod
+    def setUpTestData(cls):  # NOQA:N802
+        super().setUpTestData()
+        cls.domain = factories.DomainFactory(name="modoboa.org")
+
+    def old_record(self):
+        return models.MXRecord.objects.create(
+            domain=self.domain,
+            name="mail.modoboa.org",
+            address="1.2.3.4",
+            updated=timezone.now() - datetime.timedelta(hours=1),
+        )
+
+    def test_failed_lookup_keeps_the_stored_records(self):
+        old = self.old_record()
+        with mock.patch(
+            "modoboa.admin.lib.get_domain_mx_list", side_effect=DNSLookupError("down")
+        ):
+            records = list(
+                models.MXRecord.objects.get_or_create_for_domain(self.domain)
+            )
+        self.assertEqual([r.pk for r in records], [old.pk])
+        self.assertTrue(models.MXRecord.objects.filter(pk=old.pk).exists())
+
+    def test_empty_answer_removes_the_stored_records(self):
+        self.old_record()
+        with mock.patch("modoboa.admin.lib.get_domain_mx_list", return_value=[]):
+            records = list(
+                models.MXRecord.objects.get_or_create_for_domain(self.domain)
+            )
+        self.assertEqual(records, [])
+        self.assertFalse(models.MXRecord.objects.filter(domain=self.domain).exists())
+
+    def test_new_answer_replaces_the_stored_records(self):
+        old = self.old_record()
+        with mock.patch(
+            "modoboa.admin.lib.get_domain_mx_list",
+            return_value=[("mx.modoboa.org.", "5.6.7.8")],
+        ):
+            records = list(
+                models.MXRecord.objects.get_or_create_for_domain(self.domain)
+            )
+        self.assertEqual([r.address for r in records], ["5.6.7.8"])
+        self.assertFalse(models.MXRecord.objects.filter(pk=old.pk).exists())
+

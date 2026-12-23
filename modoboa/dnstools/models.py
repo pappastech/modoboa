@@ -1,10 +1,13 @@
 """App related models."""
 
 import datetime
+import logging
 
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
+
+from modoboa.admin import lib as admin_lib
 
 from . import constants
 from . import lib
@@ -17,23 +20,34 @@ class DNSRecordManager(models.Manager):
         """Get or create DNS record for given domain.
 
         DNS queries are not performed while `ttl` (in seconds) is still valid.
+
+        The stored result is only replaced once the new lookup has given an
+        answer. If the lookup itself fails (timeout, unreachable servers), the
+        previous result is kept and returned: a glitch must not turn a good
+        record into a missing one. A record that really does not exist is
+        still removed.
         """
         now = timezone.now()
-        record = (
-            self.get_queryset()
-            .filter(domain=domain, type=rtype, updated__gt=now)
-            .first()
-        )
+        queryset = self.get_queryset().filter(domain=domain, type=rtype)
+        record = queryset.filter(updated__gt=now).first()
         if record:
             return record
 
-        self.get_queryset().filter(domain=domain, type=rtype).delete()
         record = DNSRecord(domain=domain, type=rtype)
-        record.get_dns_record()
-        if not record.value:
-            return
-        record.check_syntax(ttl)
-        record.save()
+        try:
+            record.get_dns_record(strict=True)
+        except admin_lib.DNSLookupError as err:
+            logging.getLogger("modoboa.dns").warning(
+                "Keeping the previous %s result of %s: %s", rtype, domain, err
+            )
+            return queryset.first()
+        if record.value:
+            record.check_syntax(ttl)
+        with transaction.atomic():
+            queryset.delete()
+            if not record.value:
+                return None
+            record.save()
         return record
 
 
@@ -52,15 +66,18 @@ class DNSRecord(models.Model):
     def __str__(self):
         return f"{self.domain} ({self.type}): {self.value}"
 
-    def get_dns_record(self):
-        """Retrieve corresponding DNS record."""
+    def get_dns_record(self, strict=False):
+        """Retrieve corresponding DNS record.
+
+        With strict, raise DNSLookupError if the lookup could not be done.
+        """
         if self.type == "dkim":
             self.value = lib.get_dkim_record(
-                self.domain.name, self.domain.dkim_key_selector
+                self.domain.name, self.domain.dkim_key_selector, strict=strict
             )
         else:
             func = getattr(lib, f"get_{self.type}_record")
-            self.value = func(self.domain.name)
+            self.value = func(self.domain.name, strict=strict)
 
     def check_syntax(self, ttl=7200):
         """Check record syntax."""

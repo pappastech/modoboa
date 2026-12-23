@@ -8,6 +8,8 @@ import random
 import string
 from itertools import chain
 
+import dns.exception
+import dns.name
 import dns.resolver
 from dns.name import IDNA_2008_UTS_46
 
@@ -282,50 +284,143 @@ def get_authoritative_ip(domain, resolver=None):
     return None
 
 
+# Largest UDP answer we ask the name servers to send. Without EDNS they are
+# limited to 512 bytes, and a 4096 bits DKIM key does not fit: the answer is
+# truncated and has to be asked again over TCP, a second chance to fail.
+EDNS_PAYLOAD = 1232
+# Seconds. dnspython's defaults (2 and 5) leave no room for a second server.
+DNS_TIMEOUT = 3.0
+DNS_LIFETIME = 12.0
+
+
+class DNSLookupError(Exception):
+    """A DNS lookup could not be completed (timeout, unreachable servers...).
+
+    This is not the same as "the record does not exist": a caller that stores
+    results must keep what it had instead of treating it as a missing record.
+    """
+
+
+def get_authoritative_ips(domain, resolver=None):
+    """Return the addresses of all the name servers of the zone of domain.
+
+    Servers whose address cannot be found are skipped. The result is empty if
+    no server could be found at all.
+    """
+    if not resolver:
+        resolver = get_dns_resolver()
+
+    dnsname = dns.name.from_text(domain)
+    targets = []
+    while True:
+        try:
+            answers = resolver.resolve(dnsname, "NS")
+        except (dns.resolver.NoAnswer, dns.resolver.NXDOMAIN):
+            answers = None
+        except dns.exception.DNSException:
+            # Timeout, SERVFAIL...: let the caller fall back to its resolver
+            return []
+        if answers:
+            for answer in answers:
+                if hasattr(answer, "target"):
+                    targets.append(str(answer.target))
+                elif hasattr(answer, "address"):
+                    targets.append(str(answer.address))
+            if targets:
+                break
+        try:
+            dnsname = dnsname.parent()
+        except dns.name.NoParent:
+            return []
+
+    ips = []
+    for target in targets:
+        try:
+            answer = resolver.resolve(target)
+        except dns.exception.DNSException:
+            continue
+        if answer:
+            ips.append(answer[0].address)
+    return ips
+
+
 def get_authoritative_resolver(domain, resolver=None):
-    dnsserver_ip = get_authoritative_ip(domain, resolver=resolver)
-    if dnsserver_ip:
+    dnsserver_ips = get_authoritative_ips(domain, resolver=resolver)
+    if dnsserver_ips:
+        # All the servers: the resolver goes on with the next one when a
+        # server does not answer.
         resolver = dns.resolver.Resolver()
-        resolver.nameservers = [dnsserver_ip]
+        resolver.nameservers = dnsserver_ips
+        resolver.timeout = DNS_TIMEOUT
+        resolver.lifetime = DNS_LIFETIME
+        resolver.use_edns(0, 0, EDNS_PAYLOAD)
     else:
         resolver = get_dns_resolver()
     return resolver
 
 
-def get_dns_records(name, typ, resolver=None):
-    """Retrieve DNS records for given name and type."""
+def get_dns_records(name, typ, resolver=None, strict=False):
+    """Retrieve DNS records for given name and type.
+
+    Return None if there is no such record. When the lookup itself fails
+    (timeout, no working server), return None as well, or raise DNSLookupError
+    if strict is True. The authoritative servers are tried first, then the
+    default resolver.
+    """
     logger = logging.getLogger("modoboa.dns")
 
     try:
-        resolver = get_authoritative_resolver(name, resolver=resolver)
-        dns_answers = resolver.resolve(name, typ, search=True)
-    except dns.resolver.NXDOMAIN as e:
-        logger.error(_("No DNS record found for %s") % name, exc_info=e)
-    except dns.resolver.NoAnswer as e:
-        logger.error(
-            _("No %(type)s record for %(name)s") % {"type": typ, "name": name},
-            exc_info=e,
-        )
-    except dns.resolver.NoNameservers as e:
-        logger.error(_("No working name servers found"), exc_info=e)
-    except dns.resolver.Timeout as e:
+        resolvers = [get_authoritative_resolver(name, resolver=resolver)]
+    except dns.exception.DNSException:
+        resolvers = []
+    resolvers.append(get_dns_resolver())
+
+    failure = None
+    for current in resolvers:
+        try:
+            dns_answers = current.resolve(name, typ, search=True)
+        except dns.resolver.NXDOMAIN as e:
+            logger.error(_("No DNS record found for %s") % name, exc_info=e)
+            return None
+        except dns.resolver.NoAnswer as e:
+            logger.error(
+                _("No %(type)s record for %(name)s") % {"type": typ, "name": name},
+                exc_info=e,
+            )
+            return None
+        except dns.name.NameTooLong as e:
+            logger.error(_("DNS name is too long: {}".format(name)), exc_info=e)
+            return None
+        except (dns.exception.DNSException, OSError) as e:
+            # Try the next resolver; only the last failure is reported
+            failure = e
+        else:
+            return dns_answers
+
+    if isinstance(failure, dns.resolver.NoNameservers):
+        logger.error(_("No working name servers found"), exc_info=failure)
+    elif isinstance(failure, dns.resolver.Timeout):
         logger.warning(
             _("DNS resolution timeout, unable to query %s at the moment") % name,
-            exc_info=e,
+            exc_info=failure,
         )
-    except dns.name.NameTooLong as e:
-        logger.error(_("DNS name is too long: {}".format(name)), exc_info=e)
-    else:
-        return dns_answers
+    elif failure is not None:
+        logger.warning(_("DNS lookup of %s failed") % name, exc_info=failure)
+    if strict and failure is not None:
+        raise DNSLookupError(f"{typ} lookup of {name} failed: {failure!r}")
     return None
 
 
-def get_domain_mx_list(domain):
-    """Return a list of MX IP address for domain."""
+def get_domain_mx_list(domain, strict=False):
+    """Return a list of MX IP address for domain.
+
+    With strict, raise DNSLookupError when a lookup fails, rather than
+    returning a shorter list.
+    """
     result = []
     logger = logging.getLogger("modoboa.dns")
     resolver = get_dns_resolver()
-    dns_answers = get_dns_records(domain, "MX", resolver)
+    dns_answers = get_dns_records(domain, "MX", resolver, strict=strict)
     if dns_answers is None:
         return result
     for dns_answer in dns_answers:
@@ -336,7 +431,7 @@ def get_domain_mx_list(domain):
         if param_tools.get_global_parameter("enable_ipv6_mx_checks", app="admin"):
             rtypes.append("AAAA")
         for rtype in rtypes:
-            ip_answers = get_dns_records(mx_domain, rtype, resolver)
+            ip_answers = get_dns_records(mx_domain, rtype, resolver, strict=strict)
             if not ip_answers:
                 continue
             for ip_answer in ip_answers:

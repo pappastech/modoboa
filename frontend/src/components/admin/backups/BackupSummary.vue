@@ -9,7 +9,12 @@
         }}
       </v-alert>
     </v-col>
-    <v-col v-for="item in summary" :key="item.category" cols="12" md="4">
+    <v-col
+      v-for="item in summary"
+      :key="item.category"
+      cols="12"
+      :md="summary.length > 3 ? 3 : 4"
+    >
       <v-card :class="`backup-card backup-card--${item.state}`">
         <v-card-title class="d-flex align-center">
           <span class="text-capitalize">{{
@@ -69,6 +74,7 @@ const categoryNames = {
   db: $gettext('Databases'),
   config: $gettext('Configuration'),
   mail: $gettext('Mail'),
+  radicale: $gettext('Calendars and contacts'),
 }
 const stateLabels = {
   ok: $gettext('OK'),

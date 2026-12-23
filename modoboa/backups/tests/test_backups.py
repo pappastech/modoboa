@@ -132,6 +132,14 @@ class SummaryTestCase(ModoTestCase):
             lib.import_report(make_report(category=cat))
         self.assertEqual([s["category"] for s in lib.overall_summary()], ["config", "db", "mail"])
 
+    def test_calendar_backups_are_a_category_of_their_own(self):
+        # Reported by mail-backup for Radicale (calendars and contacts), daily
+        for cat in ("db", "config", "mail", "radicale"):
+            lib.import_report(make_report(category=cat, every_days=1))
+        categories = [s["category"] for s in lib.overall_summary()]
+        self.assertEqual(categories, ["config", "db", "mail", "radicale"])
+        self.assertEqual(lib.category_summary("radicale", now=self.now)["state"], "ok")
+
 
 class ApiTestCase(ModoAPITestCase):
     @classmethod

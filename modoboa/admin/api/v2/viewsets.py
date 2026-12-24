@@ -45,6 +45,7 @@ from modoboa.lib import renderers as lib_renderers
 from modoboa.lib import signals as lib_signals
 from modoboa.lib import viewsets as lib_viewsets
 from modoboa.lib.throttle import GetThrottleViewsetMixin
+from modoboa.parameters import tools as param_tools
 from modoboa.lib.exceptions import AliasExists
 
 from ... import lib
@@ -632,6 +633,24 @@ class UserAccountViewSet(
     """Viewset for current user operations."""
 
     permission_classes = (permissions.IsAuthenticated, lib_viewsets.HasMailbox)
+
+    @action(methods=["get", "put"], detail=False)
+    def mail_access(self, request, **kwargs):
+        """Get or change how the current user may reach their mailbox."""
+        mb = request.user.mailbox
+        can_change = param_tools.get_global_parameter(
+            "users_can_enable_pop3", app="admin"
+        )
+        if request.method == "PUT":
+            if not can_change:
+                raise PermissionDenied(_("Changing POP3 access is not allowed"))
+            serializer = serializers.UserMailAccessSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            mb.set_allow_pop3(serializer.validated_data["allow_pop3"], request.user)
+        serializer = serializers.UserMailAccessSerializer(
+            {"allow_pop3": mb.allow_pop3, "can_change": can_change}
+        )
+        return response.Response(serializer.data)
 
     @action(methods=["get", "post"], detail=False)
     def forward(self, request, **kwargs):

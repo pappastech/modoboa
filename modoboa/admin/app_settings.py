@@ -238,6 +238,21 @@ GLOBAL_PARAMETERS_STRUCT = collections.OrderedDict(
                             },
                         ),
                         (
+                            "users_can_enable_pop3",
+                            {
+                                "label": gettext_lazy(
+                                    "Users can choose POP3 access"
+                                ),
+                                "help_text": gettext_lazy(
+                                    "Let users turn POP3 access on or off for "
+                                    "their own mailbox (Account settings > Mail "
+                                    "access). POP3 is off for every mailbox "
+                                    "unless it is turned on; administrators can "
+                                    "always change it from the account form."
+                                ),
+                            },
+                        ),
+                        (
                             "auto_create_domain_and_mailbox",
                             {
                                 "label": gettext_lazy(

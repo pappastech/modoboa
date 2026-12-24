@@ -1299,6 +1299,50 @@ class AccountViewSetTestCase(ModoAPITestCase):
         self.assertEqual(account.mailbox.message_limit, None)
         self.assertEqual(account.mailbox.is_send_only, False)
 
+    def test_administrator_sets_pop3_for_an_account(self):
+        account = core_models.User.objects.get(username="user@test.com")
+        self.assertFalse(account.mailbox.allow_pop3)
+        url = reverse("v2:account-detail", args=[account.pk])
+        data = {
+            "username": "user@test.com",
+            "role": "SimpleUsers",
+            "mailbox": {"allow_pop3": True},
+        }
+        resp = self.client.patch(url, data, format="json")
+        self.assertEqual(resp.status_code, 200)
+        account.mailbox.refresh_from_db()
+        self.assertTrue(account.mailbox.allow_pop3)
+        entry = core_models.Log.objects.get(action="admin.mailbox.pop3_changed")
+        self.assertEqual(entry.actor.username, "admin")
+        # The edit form reads it back from the account detail
+        resp = self.client.get(url)
+        self.assertEqual(resp.json()["mailbox"]["allow_pop3"], True)
+
+        # An update that does not mention it leaves it alone
+        data["mailbox"] = {"is_send_only": True}
+        resp = self.client.patch(url, data, format="json")
+        self.assertEqual(resp.status_code, 200)
+        account.mailbox.refresh_from_db()
+        self.assertTrue(account.mailbox.allow_pop3)
+
+        data["mailbox"] = {"allow_pop3": False}
+        resp = self.client.patch(url, data, format="json")
+        self.assertEqual(resp.status_code, 200)
+        account.mailbox.refresh_from_db()
+        self.assertFalse(account.mailbox.allow_pop3)
+
+    def test_new_mailbox_has_pop3_off(self):
+        data = {
+            "username": "newpop@test.com",
+            "role": "SimpleUsers",
+            "password": "Toto12345",
+            "mailbox": {"use_domain_quota": True},
+        }
+        resp = self.client.post(reverse("v2:account-list"), data, format="json")
+        self.assertEqual(resp.status_code, 201, resp.content)
+        account = core_models.User.objects.get(username="newpop@test.com")
+        self.assertFalse(account.mailbox.allow_pop3)
+
     def test_update_aliases(self):
         account = core_models.User.objects.get(username="user@test.com")
         url = reverse("v2:account-detail", args=[account.pk])
@@ -1767,6 +1811,67 @@ class UserAccountViewSetTestCase(ModoAPITestCase):
         factories.populate_database()
         cls.da = core_models.User.objects.get(username="admin@test.com")
         cls.da_token = Token.objects.create(user=cls.da)
+
+    def test_pop3_is_off_by_default(self):
+        self.assertFalse(models.Mailbox.objects.filter(allow_pop3=True).exists())
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.da_token.key)
+        resp = self.client.get(reverse("v2:user_account-mail-access"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {"allow_pop3": False, "can_change": True})
+
+    def test_user_can_choose_pop3(self):
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.da_token.key)
+        url = reverse("v2:user_account-mail-access")
+        resp = self.client.put(url, {"allow_pop3": True}, format="json")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {"allow_pop3": True, "can_change": True})
+        self.da.mailbox.refresh_from_db()
+        self.assertTrue(self.da.mailbox.allow_pop3)
+        entry = core_models.Log.objects.get(action="admin.mailbox.pop3_changed")
+        self.assertEqual(entry.extra["enabled"], True)
+        self.assertEqual(entry.actor, self.da)
+
+        # Same value again: nothing to record
+        self.client.put(url, {"allow_pop3": True}, format="json")
+        self.assertEqual(
+            core_models.Log.objects.filter(action="admin.mailbox.pop3_changed").count(),
+            1,
+        )
+
+        resp = self.client.put(url, {"allow_pop3": False}, format="json")
+        self.assertEqual(resp.status_code, 200)
+        self.da.mailbox.refresh_from_db()
+        self.assertFalse(self.da.mailbox.allow_pop3)
+        self.assertEqual(
+            core_models.Log.objects.filter(action="admin.mailbox.pop3_changed").count(),
+            2,
+        )
+
+    def test_user_cannot_choose_pop3_when_administrator_forbids_it(self):
+        self.set_global_parameter("users_can_enable_pop3", False, app="admin")
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.da_token.key)
+        url = reverse("v2:user_account-mail-access")
+        resp = self.client.put(url, {"allow_pop3": True}, format="json")
+        self.assertEqual(resp.status_code, 403)
+        self.da.mailbox.refresh_from_db()
+        self.assertFalse(self.da.mailbox.allow_pop3)
+        resp = self.client.get(url)
+        self.assertEqual(resp.json(), {"allow_pop3": False, "can_change": False})
+
+    def test_forbidding_the_choice_keeps_what_was_set(self):
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.da_token.key)
+        url = reverse("v2:user_account-mail-access")
+        self.client.put(url, {"allow_pop3": True}, format="json")
+        self.set_global_parameter("users_can_enable_pop3", False, app="admin")
+        resp = self.client.get(url)
+        self.assertEqual(resp.json(), {"allow_pop3": True, "can_change": False})
+
+    def test_pop3_value_is_required(self):
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.da_token.key)
+        resp = self.client.put(
+            reverse("v2:user_account-mail-access"), {}, format="json"
+        )
+        self.assertEqual(resp.status_code, 400)
 
     def test_forward(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.da_token.key)

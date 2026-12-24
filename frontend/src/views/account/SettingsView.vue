@@ -14,6 +14,9 @@
         <v-tab v-if="authStore.userHasMailbox" value="forward">
           {{ $gettext('Forward') }}
         </v-tab>
+        <v-tab v-if="authStore.userHasMailbox" value="mailaccess">
+          {{ $gettext('Mail access') }}
+        </v-tab>
         <v-tab v-if="authStore.userHasMailbox" value="autoreply">
           {{ $gettext('Auto-reply message') }}
         </v-tab>
@@ -36,6 +39,9 @@
         <v-tabs-window-item v-if="authStore.userHasMailbox" value="forward">
           <ForwardForm />
         </v-tabs-window-item>
+        <v-tabs-window-item v-if="authStore.userHasMailbox" value="mailaccess">
+          <MailAccessForm />
+        </v-tabs-window-item>
         <v-tabs-window-item v-if="authStore.userHasMailbox" value="autoreply">
           <AutoReplyForm />
         </v-tabs-window-item>
@@ -57,6 +63,7 @@ import TotpAuthForm from '@/components/account/TotpAuthForm.vue'
 import BackupCodeAuthForm from '@/components/account/BackupCodeAuthForm.vue'
 import ForwardForm from '@/components/account/ForwardForm.vue'
 import AutoReplyForm from '@/components/account/AutoReplyForm.vue'
+import MailAccessForm from '@/components/account/MailAccessForm.vue'
 import APISetupForm from '@/components/account/APISetupForm.vue'
 import FidoAuthForm from '@/components/account/FidoAuthForm.vue'
 import { useAuthStore } from '@/stores'

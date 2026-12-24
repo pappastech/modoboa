@@ -41,6 +41,18 @@
       density="compact"
       color="primary"
     />
+    <v-switch
+      v-model="form.mailbox.allow_pop3"
+      :label="$gettext('Allow POP3 access')"
+      :hint="
+        $gettext(
+          'Off by default: mail is then only available over IMAP. Turn it on for a user who wants to download their mail with POP3.'
+        )
+      "
+      persistent-hint
+      density="compact"
+      color="primary"
+    />
   </v-form>
 </template>
 

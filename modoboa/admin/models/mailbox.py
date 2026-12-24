@@ -136,6 +136,9 @@ class Mailbox(mixins.MessageLimitMixin, AdminObject):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
 
     is_send_only = models.BooleanField(default=False)
+    # POP3 downloads (and often removes) mail from the server, so it is a
+    # choice: Dovecot only accepts POP3 logins when this is set.
+    allow_pop3 = models.BooleanField(default=False)
 
     objects = MailboxManager()
 
@@ -376,9 +379,38 @@ class Mailbox(mixins.MessageLimitMixin, AdminObject):
             self.message_limit = values["message_limit"]
         if "is_send_only" in values:
             self.is_send_only = values["is_send_only"]
+        if "allow_pop3" in values:
+            self.set_allow_pop3(values["allow_pop3"], user)
         if newaddress:
             self.rename(local_part, domain)
         self.save()
+
+    def set_allow_pop3(self, value, actor):
+        """Allow or refuse POP3 logins, leaving an audit entry when it changes.
+
+        Saved on its own so that it does not depend on the rest of the
+        mailbox being saved (the self-service endpoint only changes this).
+        """
+        import logging
+
+        from modoboa.core.loggers import audit
+
+        value = bool(value)
+        if value == self.allow_pop3:
+            return False
+        self.allow_pop3 = value
+        type(self).objects.filter(pk=self.pk).update(allow_pop3=value)
+        logging.getLogger("modoboa.admin").info(
+            "POP3 access %s for '%s'"
+            % ("enabled" if value else "disabled", self.full_address),
+            extra=audit(
+                "admin.mailbox.pop3_changed",
+                actor=actor,
+                obj=self.user,
+                enabled=value,
+            ),
+        )
+        return True
 
     def save(self, *args, **kwargs):
         """Custom save.

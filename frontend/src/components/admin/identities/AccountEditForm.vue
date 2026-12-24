@@ -132,6 +132,17 @@
                         <v-icon v-else>mdi-close-circle-outline</v-icon>
                       </div>
                     </v-col>
+                    <v-col cols="6">
+                      <div class="mr-2">
+                        {{ $gettext('POP3') }}
+                        <v-icon
+                          v-if="editedAccount.mailbox.allow_pop3"
+                          color="success"
+                          >mdi-check-circle-outline</v-icon
+                        >
+                        <v-icon v-else>mdi-close-circle-outline</v-icon>
+                      </div>
+                    </v-col>
                   </template>
                 </v-row>
               </v-fade-transition>

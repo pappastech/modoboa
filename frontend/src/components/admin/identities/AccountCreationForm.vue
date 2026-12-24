@@ -140,6 +140,11 @@ const summarySections = computed(() => {
             value: account.value.mailbox.is_send_only,
             type: 'yesno',
           },
+          {
+            key: $gettext('Allow POP3 access'),
+            value: !!account.value.mailbox.allow_pop3,
+            type: 'yesno',
+          },
         ],
       },
       {

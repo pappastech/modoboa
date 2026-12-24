@@ -42,6 +42,12 @@ export default {
   resetRecoveryCodes(data) {
     return repository.post(`${resource}/tfa/reset_codes/`, data)
   },
+  getMailAccess() {
+    return repository.get(`${resource}/mail_access/`)
+  },
+  setMailAccess(data) {
+    return repository.put(`${resource}/mail_access/`, data)
+  },
   getForward() {
     return repository.get(`${resource}/forward/`)
   },

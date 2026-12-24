@@ -307,6 +307,7 @@ class AdminGlobalParametersSerializer(serializers.Serializer):
         required=False, allow_null=True
     )
     auto_account_removal = serializers.BooleanField(default=False)
+    users_can_enable_pop3 = serializers.BooleanField(default=True)
     auto_create_domain_and_mailbox = serializers.BooleanField(default=True)
     create_alias_on_mbox_rename = serializers.BooleanField(default=False)
 
@@ -614,6 +615,7 @@ class MailboxSerializer(serializers.ModelSerializer):
             "quota",
             "message_limit",
             "is_send_only",
+            "allow_pop3",
         )
 
     def validate_quota(self, value):
@@ -986,6 +988,13 @@ class AliasSerializer(v1_serializers.AliasSerializer):
             for field in v1_serializers.AliasSerializer.Meta.fields
             if field != "internal"
         ) + ("expire_at", "description", "creation", "last_modification")
+
+
+class UserMailAccessSerializer(serializers.Serializer):
+    """Serializer for the mail access choices of the current user."""
+
+    allow_pop3 = serializers.BooleanField()
+    can_change = serializers.BooleanField(read_only=True)
 
 
 class UserForwardSerializer(serializers.Serializer):

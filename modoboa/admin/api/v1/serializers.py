@@ -240,6 +240,7 @@ class MailboxSerializer(serializers.ModelSerializer):
             "quota_usage",
             "quota_used",
             "is_send_only",
+            "allow_pop3",
             "sent_messages_in_percent",
         )
 

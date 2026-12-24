@@ -39,6 +39,12 @@
         <v-col cols="6">{{ $gettext('Role') }} </v-col>
         <v-col cols="6">{{ account.role }}</v-col>
       </v-row>
+      <v-row v-if="account.mailbox">
+        <v-col cols="6">{{ $gettext('POP3 Access') }}</v-col>
+        <v-col cols="6">{{
+          account.mailbox.allow_pop3 ? $gettext('Enabled') : $gettext('Disabled')
+        }}</v-col>
+      </v-row>
       <v-row>
         <v-col cols="6">{{ $gettext('Language') }} </v-col>
         <v-col cols="6">{{

@@ -74,7 +74,7 @@ const categoryNames = {
   db: $gettext('Databases'),
   config: $gettext('Configuration'),
   mail: $gettext('Mail'),
-  radicale: $gettext('Calendars and contacts'),
+  radicale: $gettext('Calendars/Contacts'),
 }
 const stateLabels = {
   ok: $gettext('OK'),

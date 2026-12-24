@@ -131,7 +131,7 @@ const categoryNames = {
   db: $gettext('Databases'),
   config: $gettext('Configuration'),
   mail: $gettext('Mail'),
-  radicale: $gettext('Calendars and contacts'),
+  radicale: $gettext('Calendars/Contacts'),
 }
 const categoryLabel = (category) => categoryNames[category] || category
 const categoryItems = Object.entries(categoryNames).map(([value, title]) => ({
